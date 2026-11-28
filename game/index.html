@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tideforge — outbuild the sea</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2307131a'/%3E%3Cpath d='M16 4 27 16 16 28 5 16z' fill='%23ffcf7a'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --ink: #04121a;
+    --paper: #eef8f5;
+    --amber: #ffcf7a;
+    --amber-deep: #e8a447;
+    --sea: #7ad8dd;
+    --panel: rgba(6, 22, 30, 0.68);
+    --line: rgba(158, 226, 232, 0.24);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #07141b; color: var(--paper); font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+  .hidden { display: none !important; }
+
+  /* ------------------------------------------------ HUD */
+  #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
+  #vignette { position: absolute; inset: 0; background: radial-gradient(circle at 50% 46%, rgba(0,0,0,0) 45%, rgba(1,8,12,0.52) 100%); transition: background 0.18s; }
+  #vignette.hit { background: radial-gradient(circle at 50% 46%, rgba(120,10,10,0) 30%, rgba(178,32,24,0.6) 100%); }
+  #water-tint { position: absolute; inset: 0; background: linear-gradient(rgba(30,128,148,0.45), rgba(6,46,62,0.72)); opacity: 0; transition: opacity 0.3s; }
+
+  .topbar { position: absolute; top: 14px; left: 16px; right: 16px; display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 8px 12px 9px; backdrop-filter: blur(6px); box-shadow: 0 8px 24px rgba(0,0,0,0.28); }
+  .lbl { font-size: 9px; letter-spacing: 0.19em; color: rgba(212, 240, 238, 0.72); font-weight: 700; }
+  .row { display: flex; align-items: baseline; gap: 7px; }
+  .muted { color: rgba(222, 242, 240, 0.6); font-size: 12px; }
+
+  .gems-panel { min-width: 176px; }
+  .gem-line { display: flex; align-items: center; gap: 6px; font-size: 22px; font-weight: 800; line-height: 1; }
+  .gem-star { color: var(--amber); text-shadow: 0 0 12px rgba(255, 190, 90, 0.8); font-size: 17px; }
+  #gems { color: var(--amber); }
+  #gem-pips { display: flex; gap: 4px; margin-top: 7px; }
+  .pip { width: 13px; height: 7px; border-radius: 2px; background: rgba(210, 238, 236, 0.16); border: 1px solid rgba(210,238,236,0.2); transform: skewX(-16deg); }
+  .pip.on { background: linear-gradient(90deg, #ffca63, #ff9f3a); box-shadow: 0 0 8px rgba(255, 180, 70, 0.7); border-color: #ffd88e; }
+
+  .tide-panel { width: 268px; text-align: center; }
+  .tide-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  #tide-state { font-size: 10px; letter-spacing: 0.16em; font-weight: 800; color: var(--sea); }
+  #tide-level { font-size: 15px; font-weight: 800; color: #d9f6f4; }
+  #tide-arrow { color: var(--sea); font-size: 11px; }
+  .tide-track { position: relative; height: 8px; margin: 7px 0 5px; border-radius: 4px; background: rgba(150, 220, 226, 0.14); overflow: hidden; }
+  #tide-fill { height: 100%; width: 30%; border-radius: 4px; background: linear-gradient(90deg, #2c8ea2, #7ad8dd); transition: width 0.25s linear; }
+  #tide-fill.high { background: linear-gradient(90deg, #d98f37, #ffcf7a); }
+  #tide-next { font-size: 11px; letter-spacing: 0.1em; color: rgba(224, 246, 243, 0.8); }
+
+  .health-panel { min-width: 186px; }
+  .health-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+  #health-num { font-size: 16px; font-weight: 800; color: #bff0c8; }
+  .health-track { height: 9px; border-radius: 5px; background: rgba(210, 238, 236, 0.15); overflow: hidden; }
+  #health-fill { height: 100%; width: 100%; background: #5fc46f; border-radius: 5px; transition: width 0.2s linear, background 0.2s linear; }
+
+  #objective { position: absolute; top: 86px; left: 50%; transform: translateX(-50%); font-size: 11px; letter-spacing: 0.2em; color: rgba(226, 246, 243, 0.78); text-shadow: 0 2px 8px rgba(0,0,0,0.6); white-space: nowrap; }
+  #objective.ready { color: var(--amber); text-shadow: 0 0 14px rgba(255, 190, 90, 0.55); }
+
+  #crosshair { position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; transform: translate(-50%, -50%); }
+  #crosshair::before, #crosshair::after { content: ""; position: absolute; background: rgba(240, 252, 250, 0.88); box-shadow: 0 0 3px rgba(0,0,0,0.8); }
+  #crosshair::before { left: 9px; top: 2px; width: 2px; height: 16px; }
+  #crosshair::after { top: 9px; left: 2px; height: 2px; width: 16px; }
+
+  #toast { position: absolute; left: 50%; top: 27%; transform: translate(-50%, -8px); font-size: 17px; font-weight: 700; letter-spacing: 0.1em; color: #ffe6ae; text-shadow: 0 2px 12px rgba(0,0,0,0.85); opacity: 0; transition: opacity 0.2s, transform 0.2s; white-space: nowrap; }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  #hotbar { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 7px; }
+  .slot { position: relative; width: 54px; height: 62px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; padding-bottom: 5px; border-radius: 7px; background: rgba(6, 22, 30, 0.66); border: 1px solid rgba(180, 228, 232, 0.2); box-shadow: 0 6px 18px rgba(0,0,0,0.32); }
+  .slot.active { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber), 0 0 18px rgba(255, 196, 100, 0.4); }
+  .slot .key { position: absolute; top: 3px; left: 5px; font-size: 9px; font-weight: 700; color: rgba(222, 244, 242, 0.6); }
+  .slot .swatch { width: 30px; height: 30px; border-radius: 4px; box-shadow: inset 0 0 0 2px rgba(0,0,0,0.22), inset 0 4px 0 rgba(255,255,255,0.12); }
+  .slot .count { font-size: 11px; font-weight: 800; color: #e9f7f3; }
+  #block-name { position: absolute; bottom: 88px; left: 50%; transform: translateX(-50%); font-size: 11px; letter-spacing: 0.18em; color: rgba(230, 248, 245, 0.85); text-shadow: 0 2px 8px rgba(0,0,0,0.7); }
+  #hint { position: absolute; right: 16px; bottom: 16px; font-size: 10px; letter-spacing: 0.08em; color: rgba(220, 242, 239, 0.5); }
+
+  /* ------------------------------------------------ screens */
+  .screen { position: fixed; inset: 0; z-index: 20; display: none; }
+  .screen.on { display: flex; }
+  #screen-title { align-items: center; background: linear-gradient(90deg, rgba(3, 11, 16, 0.95) 0%, rgba(3, 11, 16, 0.82) 32%, rgba(3, 11, 16, 0.28) 58%, rgba(3, 11, 16, 0) 78%); }
+  .title-wrap { margin-left: 5.5vw; max-width: 620px; padding-bottom: 2vh; }
+  .eyebrow { margin: 0 0 12px; font-size: 10px; letter-spacing: 0.36em; color: var(--sea); font-weight: 700; }
+  .logo { margin: 0; font-family: "Palatino Linotype", Palatino, Georgia, serif; font-size: 92px; line-height: 0.9; letter-spacing: 0.04em; font-weight: 700; }
+  .logo-tide { color: #8fe4e2; text-shadow: 0 0 34px rgba(94, 214, 214, 0.45); }
+  .logo-forge { color: var(--amber); text-shadow: 0 0 34px rgba(255, 178, 68, 0.45); }
+  .tagline { margin: 16px 0 26px; font-size: 18px; line-height: 1.45; color: rgba(230, 246, 242, 0.9); }
+  .howto { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 26px; margin-bottom: 28px; max-width: 600px; }
+  .howto h3 { margin: 0 0 4px; font-size: 9px; letter-spacing: 0.22em; color: var(--amber); font-weight: 800; }
+  .howto p { margin: 0; font-size: 12px; line-height: 1.55; color: rgba(220, 240, 237, 0.76); }
+  .howto b { color: #f4fbf8; font-weight: 700; }
+  .btn { pointer-events: auto; cursor: pointer; font-family: inherit; font-size: 12px; font-weight: 800; letter-spacing: 0.2em; color: #102018; background: linear-gradient(180deg, #ffd98f, #efb055); border: 1px solid #ffe9bb; border-radius: 7px; padding: 14px 28px; box-shadow: 0 10px 26px rgba(226, 152, 55, 0.3), inset 0 1px 0 rgba(255,255,255,0.6); transition: transform 0.12s, box-shadow 0.12s; }
+  .btn:hover { transform: translateY(-1px); box-shadow: 0 14px 30px rgba(226, 152, 55, 0.42), inset 0 1px 0 rgba(255,255,255,0.7); }
+  .btn.secondary { background: rgba(12, 34, 42, 0.8); color: #dff5f2; border-color: var(--line); box-shadow: none; }
+  .footnote { margin: 18px 0 0; font-size: 9px; letter-spacing: 0.22em; color: rgba(210, 238, 236, 0.4); }
+
+  #screen-pause, #screen-win, #screen-lose { align-items: center; justify-content: center; background: radial-gradient(circle at 50% 42%, rgba(5, 20, 27, 0.42), rgba(2, 8, 12, 0.9)); }
+  .panel-card { text-align: center; background: rgba(6, 23, 30, 0.86); border: 1px solid var(--line); border-radius: 14px; padding: 34px 46px 32px; max-width: 560px; box-shadow: 0 30px 80px rgba(0,0,0,0.55), inset 0 1px 0 rgba(180, 240, 240, 0.08); }
+  .panel-card h2 { margin: 6px 0 12px; font-family: "Palatino Linotype", Palatino, Georgia, serif; font-size: 40px; letter-spacing: 0.06em; color: var(--amber); text-shadow: 0 0 28px rgba(255, 178, 68, 0.35); }
+  #screen-lose h2 { color: #9fc8d4; text-shadow: 0 0 26px rgba(120, 190, 210, 0.25); }
+  .panel-card p { margin: 0 0 20px; font-size: 14px; line-height: 1.6; color: rgba(224, 244, 241, 0.8); }
+  .stats { display: flex; justify-content: center; gap: 34px; margin: 22px 0 26px; }
+  .stats div { display: flex; flex-direction: column; gap: 4px; }
+  .stats span { font-size: 9px; letter-spacing: 0.22em; color: rgba(214, 240, 238, 0.6); }
+  .stats b { font-size: 24px; color: #f3fbf8; }
+  .button-row { display: flex; gap: 12px; justify-content: center; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Tideforge: a voxel island where the tide eats everything you build below the waterline"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="vignette"></div>
+  <div id="water-tint"></div>
+
+  <div class="topbar">
+    <div class="panel gems-panel">
+      <div class="lbl">SUNSTONES</div>
+      <div class="gem-line"><span class="gem-star">✦</span><span id="gems">0</span><span class="muted">/ 8</span></div>
+      <div id="gem-pips"></div>
+    </div>
+    <div class="panel tide-panel">
+      <div class="tide-head"><span class="lbl">TIDE</span><span id="tide-state">RISING</span><span id="tide-level">10.0 m</span></div>
+      <div class="tide-track"><div id="tide-fill"></div></div>
+      <div id="tide-next"><span id="tide-arrow">▲</span> HIGH TIDE IN 20 s</div>
+    </div>
+    <div class="panel health-panel">
+      <div class="health-head"><span class="lbl">VIGOR</span><span id="health-num">100</span></div>
+      <div class="health-track"><div id="health-fill"></div></div>
+    </div>
+  </div>
+
+  <div id="objective">SUNSTONES 0 / 8 · SEARCH THE ISLAND</div>
+  <div id="crosshair"></div>
+  <div id="toast"></div>
+  <div id="block-name">Slate Stone</div>
+  <div id="hotbar"></div>
+  <div id="hint">LMB mine · RMB / F place · 1-6 blocks · Wheel select · Esc pause</div>
+</div>
+
+<div id="screen-title" class="screen">
+  <div class="title-wrap">
+    <p class="eyebrow">A VOXEL SANDBOX OF SALT AND STONE</p>
+    <h1 class="logo"><span class="logo-tide">TIDE</span><span class="logo-forge">FORGE</span></h1>
+    <p class="tagline">Mine the island. Raise your stones.<br>Outbuild the sea.</p>
+    <div class="howto">
+      <div>
+        <h3>WALK &amp; LOOK</h3>
+        <p><b>WASD</b> move · <b>Mouse</b> look · <b>Space</b> jump / swim<br><b>Shift</b> sprint · <b>Esc</b> pause</p>
+      </div>
+      <div>
+        <h3>SHAPE THE ISLAND</h3>
+        <p><b>Left click</b> mine · <b>Right click / F</b> place<br><b>1–6</b> or <b>wheel</b> pick a block</p>
+      </div>
+      <div>
+        <h3>THE TIDE</h3>
+        <p>Every <b>40 seconds</b> the sea climbs and falls. It eats stone below the salt line — <b>build high</b>.</p>
+      </div>
+      <div>
+        <h3>THE GOAL</h3>
+        <p>Dig out <b>8 sunstones</b>, then reach the <b>beacon</b> on the summit. Deep water drowns you.</p>
+      </div>
+    </div>
+    <button id="start-button" class="btn">ENTER THE TIDE</button>
+    <p class="footnote" id="seed-label">SEED 7</p>
+  </div>
+</div>
+
+<div id="screen-pause" class="screen">
+  <div class="panel-card">
+    <p class="eyebrow">THE SEA WAITS</p>
+    <h2>PAUSED</h2>
+    <p>Your stones hold — for now. Press resume, or start the island over.</p>
+    <div class="button-row">
+      <button id="pause-resume" class="btn">RESUME</button>
+      <button id="pause-restart" class="btn secondary">NEW ISLAND</button>
+    </div>
+  </div>
+</div>
+
+<div id="screen-win" class="screen">
+  <div class="panel-card">
+    <p class="eyebrow">THE SUMMIT ANSWERS</p>
+    <h2>THE BEACON BURNS</h2>
+    <p>The tide took its tithe, but you built above it and lit the amber fire.</p>
+    <div class="stats">
+      <div><span>FORGE TIME</span><b id="win-time">4:19</b></div>
+      <div><span>SUNSTONES</span><b id="win-gems">8 / 8</b></div>
+    </div>
+    <button id="win-restart" class="btn">FORGE ANOTHER ISLAND</button>
+  </div>
+</div>
+
+<div id="screen-lose" class="screen">
+  <div class="panel-card">
+    <p class="eyebrow">THE SEA KEEPS ITS OWN</p>
+    <h2>THE TIDE CLAIMS YOU</h2>
+    <p id="lose-reason">You drowned beneath the tide.</p>
+    <div class="stats">
+      <div><span>SUNSTONES</span><b id="lose-gems">0 / 8</b></div>
+    </div>
+    <button id="lose-restart" class="btn">TRY ANOTHER ISLAND</button>
+  </div>
+</div>
+
+<script src="./vendor/three.min.js"></script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

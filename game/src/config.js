@@ -1,0 +1,67 @@
+// Tideforge's tuning, in one place: the island's size, the tidal clock, every block kind
+// (its name, texture tiles and whether the salt water can eat it) and the player's body.
+
+/** The fixed simulation step, in seconds. */
+export const STEP = 1 / 60;
+
+/** The voxel grid, in cells: an island sits inside it with open water around it. */
+export const WORLD = { sx: 56, sy: 48, sz: 56, radius: 27, chunk: 16 };
+
+/** The tide: the sea climbs from low to high and back every `period` seconds. */
+export const SEA = { low: 10, high: 15, period: 40 };
+
+/** How many sunstones a seed hides. */
+export const GEMS = 8;
+
+/** The part of the shore the tide can eat, and how fast it chews. */
+export const ERODE = { min: SEA.low - 1, max: SEA.high + 0.6, interval: 0.62, perTick: 3 };
+
+/** The player's body, speed and reach, in blocks and seconds. */
+export const PLAYER = {
+  height: 1.75,
+  eye: 1.62,
+  radius: 0.31,
+  speed: 5.6,
+  sprint: 8.4,
+  jump: 8.4,
+  gravity: 26,
+  reach: 6.4,
+  maxHealth: 100,
+};
+
+export const AIR = 0;
+export const GRASS = 1;
+export const SAND = 2;
+export const STONE = 3;
+export const WOOD = 4;
+export const LEAVES = 5;
+export const GLASS = 6;
+export const SUNSTONE = 7;
+export const BEDROCK = 8;
+export const BEACON = 9;
+
+/** Every block: a tile for its top, side and bottom faces, and whether the tide can eat it. */
+export const BLOCKS = [
+  { id: AIR, name: 'Air', solid: false, glass: false, erodable: false, drop: null, color: 0x000000, tiles: null },
+  { id: GRASS, name: 'Verdant Turf', solid: true, glass: false, erodable: true, drop: GRASS, color: 0x5aa94b, tiles: { top: 0, side: 1, bottom: 2 } },
+  { id: SAND, name: 'Pale Sand', solid: true, glass: false, erodable: true, drop: SAND, color: 0xd9c184, tiles: { top: 3, side: 3, bottom: 3 } },
+  { id: STONE, name: 'Slate Stone', solid: true, glass: false, erodable: true, drop: STONE, color: 0x7c8794, tiles: { top: 4, side: 4, bottom: 4 } },
+  { id: WOOD, name: 'Amberwood', solid: true, glass: false, erodable: true, drop: WOOD, color: 0xb07a42, tiles: { top: 6, side: 5, bottom: 6 } },
+  { id: LEAVES, name: 'Jadeleaf', solid: true, glass: false, erodable: true, drop: LEAVES, color: 0x2f7f4a, tiles: { top: 7, side: 7, bottom: 7 } },
+  { id: GLASS, name: 'Tideglass', solid: true, glass: true, erodable: true, drop: GLASS, color: 0xa9dfe8, tiles: { top: 8, side: 8, bottom: 8 } },
+  { id: SUNSTONE, name: 'Sunstone', solid: true, glass: false, erodable: false, drop: null, color: 0xffc247, tiles: { top: 9, side: 9, bottom: 9 } },
+  { id: BEDROCK, name: 'Understone', solid: true, glass: false, erodable: false, drop: null, color: 0x2b2f38, tiles: { top: 10, side: 10, bottom: 10 } },
+  { id: BEACON, name: 'Tide Beacon', solid: true, glass: false, erodable: false, drop: null, color: 0xffd27a, tiles: { top: 11, side: 11, bottom: 11 } },
+];
+
+/** The hotbar: what the player can place, in key order. */
+export const HOTBAR = [STONE, WOOD, GLASS, LEAVES, SAND, GRASS];
+
+/** What a fresh forge begins with. */
+export const START_INV = { [STONE]: 40, [WOOD]: 24, [GLASS]: 16, [LEAVES]: 20, [SAND]: 24, [GRASS]: 12 };
+
+/** Minutes and seconds, for the end screens. */
+export function clockText(seconds) {
+  const s = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
