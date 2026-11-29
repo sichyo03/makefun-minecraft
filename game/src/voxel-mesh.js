@@ -1,7 +1,7 @@
 // Turning voxels into triangles: one merged geometry per 16x16 chunk, with hidden faces culled,
 // a face-shaded vertex colour and the atlas uv of each block's top, side or bottom tile. Glass
 // goes into its own transparent mesh so the sea shows through it.
-import { AIR, BLOCKS, WORLD } from './config.js';
+import { AIR, BLOCKS, SEA, WORLD } from './config.js';
 import { tileUV } from './textures.js';
 
 const FACES = [
@@ -20,6 +20,21 @@ function tintAt(x, y, z) {
   return 0.94 + 0.12 * ((h >>> 0) % 1000) / 1000;
 }
 
+/**
+ * The tide's handwriting on the island. Everything the sea covers at high water is stained cold and
+ * dark like wet stone; the shelf below the low-water mark grows darker still with weed. The first
+ * row that stays dry carries a pale salt crust, so the high-water line reads as a ring around every
+ * shore and around anything the player builds in the tide's reach.
+ */
+const SALT_ROW = Math.floor(SEA.high);
+function tideTint(x, y, z) {
+  const t = tintAt(x, y, z);
+  if (y + 1 <= SEA.low + 1) return [t * 0.76, t * 0.86, t * 0.92];
+  if (y + 1 <= SEA.high) return [t * 0.86, t * 0.92, t * 0.97];
+  if (y === SALT_ROW) return [t * 1.09, t * 1.07, t * 1.02];
+  return [t, t, t];
+}
+
 /** One surface's arrays while a chunk is built. */
 function makeSurface() {
   return { position: [], normal: [], uv: [], color: [], index: [], count: 0 };
@@ -34,8 +49,7 @@ function addFace(surface, x, y, z, face, tile, tint) {
     surface.normal.push(face.n[0], face.n[1], face.n[2]);
     const uv = face.uvs[i];
     surface.uv.push(rect.u0 + uv[0] * (rect.u1 - rect.u0), rect.v0 + uv[1] * (rect.v1 - rect.v0));
-    const shade = face.shade * tint;
-    surface.color.push(shade, shade, shade);
+    surface.color.push(face.shade * tint[0], face.shade * tint[1], face.shade * tint[2]);
   }
   surface.index.push(base, base + 1, base + 2, base, base + 2, base + 3);
   surface.count += 4;
@@ -70,7 +84,7 @@ export function buildChunkGeometry(THREE, world, gx, gz) {
         if (id === AIR) continue;
         const block = BLOCKS[id];
         const target = block.glass ? glass : opaque;
-        const tint = tintAt(x, y, z);
+        const tint = tideTint(x, y, z);
         for (const face of FACES) {
           const nb = world.get(x + face.n[0], y + face.n[1], z + face.n[2]);
           if (nb !== AIR && !BLOCKS[nb].glass) continue;

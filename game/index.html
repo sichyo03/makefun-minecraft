@@ -36,8 +36,8 @@
   .gem-line { display: flex; align-items: center; gap: 6px; font-size: 22px; font-weight: 800; line-height: 1; }
   .gem-star { color: var(--amber); text-shadow: 0 0 12px rgba(255, 190, 90, 0.8); font-size: 17px; }
   #gems { color: var(--amber); }
-  #gem-pips { display: flex; gap: 4px; margin-top: 7px; }
-  .pip { width: 13px; height: 7px; border-radius: 2px; background: rgba(210, 238, 236, 0.16); border: 1px solid rgba(210,238,236,0.2); transform: skewX(-16deg); }
+  #gem-pips { display: flex; gap: 3px; margin-top: 7px; }
+  .pip { width: 10px; height: 6px; border-radius: 2px; background: rgba(210, 238, 236, 0.16); border: 1px solid rgba(210,238,236,0.2); transform: skewX(-16deg); }
   .pip.on { background: linear-gradient(90deg, #ffca63, #ff9f3a); box-shadow: 0 0 8px rgba(255, 180, 70, 0.7); border-color: #ffd88e; }
 
   .tide-panel { width: 268px; text-align: center; }
@@ -49,6 +49,11 @@
   #tide-fill { height: 100%; width: 30%; border-radius: 4px; background: linear-gradient(90deg, #2c8ea2, #7ad8dd); transition: width 0.25s linear; }
   #tide-fill.high { background: linear-gradient(90deg, #d98f37, #ffcf7a); }
   #tide-next { font-size: 11px; letter-spacing: 0.1em; color: rgba(224, 246, 243, 0.8); }
+  #sea-clock { margin-top: 4px; font-size: 9px; letter-spacing: 0.16em; color: rgba(200, 232, 230, 0.62); }
+  #sea-clock.dusk { color: #ffb887; text-shadow: 0 0 10px rgba(255, 150, 80, 0.45); }
+  #tide-risk { margin-top: 5px; padding-top: 4px; border-top: 1px solid rgba(158, 226, 232, 0.14); font-size: 9px; letter-spacing: 0.1em; color: rgba(200, 234, 230, 0.55); white-space: nowrap; }
+  #tide-risk.danger { color: #ffb073; font-weight: 800; text-shadow: 0 0 10px rgba(255, 140, 70, 0.55); }
+  #tide-wrack { margin-top: 3px; font-size: 9px; letter-spacing: 0.1em; font-weight: 800; color: #bfe9d6; text-shadow: 0 0 10px rgba(140, 232, 198, 0.4); white-space: nowrap; }
 
   .health-panel { min-width: 186px; }
   .health-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
@@ -56,7 +61,7 @@
   .health-track { height: 9px; border-radius: 5px; background: rgba(210, 238, 236, 0.15); overflow: hidden; }
   #health-fill { height: 100%; width: 100%; background: #5fc46f; border-radius: 5px; transition: width 0.2s linear, background 0.2s linear; }
 
-  #objective { position: absolute; top: 86px; left: 50%; transform: translateX(-50%); font-size: 11px; letter-spacing: 0.2em; color: rgba(226, 246, 243, 0.78); text-shadow: 0 2px 8px rgba(0,0,0,0.6); white-space: nowrap; }
+  #objective { position: absolute; top: 162px; left: 50%; transform: translateX(-50%); font-size: 11px; letter-spacing: 0.2em; color: rgba(226, 246, 243, 0.78); text-shadow: 0 2px 8px rgba(0,0,0,0.6); white-space: nowrap; }
   #objective.ready { color: var(--amber); text-shadow: 0 0 14px rgba(255, 190, 90, 0.55); }
 
   #crosshair { position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; transform: translate(-50%, -50%); }
@@ -108,7 +113,7 @@
 </style>
 </head>
 <body>
-<canvas id="game" aria-label="Tideforge: a voxel island where the tide eats everything you build below the waterline"></canvas>
+<canvas id="game" aria-label="Tideforge: two voxel islands where the tide eats everything you build below the waterline"></canvas>
 
 <div id="hud" class="hidden">
   <div id="vignette"></div>
@@ -117,13 +122,16 @@
   <div class="topbar">
     <div class="panel gems-panel">
       <div class="lbl">SUNSTONES</div>
-      <div class="gem-line"><span class="gem-star">✦</span><span id="gems">0</span><span class="muted">/ 8</span></div>
+      <div class="gem-line"><span class="gem-star">✦</span><span id="gems">0</span><span class="muted">/ 12</span></div>
       <div id="gem-pips"></div>
     </div>
     <div class="panel tide-panel">
       <div class="tide-head"><span class="lbl">TIDE</span><span id="tide-state">RISING</span><span id="tide-level">10.0 m</span></div>
       <div class="tide-track"><div id="tide-fill"></div></div>
       <div id="tide-next"><span id="tide-arrow">▲</span> HIGH TIDE IN 20 s</div>
+      <div id="sea-clock">SEA CLOCK · DAWN</div>
+      <div id="tide-risk">SALT LINE 15.0 m · ALL CLEAR</div>
+      <div id="tide-wrack" class="hidden">EBB WRACK · 8 WEIRSTONE ASHORE</div>
     </div>
     <div class="panel health-panel">
       <div class="health-head"><span class="lbl">VIGOR</span><span id="health-num">100</span></div>
@@ -131,19 +139,19 @@
     </div>
   </div>
 
-  <div id="objective">SUNSTONES 0 / 8 · SEARCH THE ISLAND</div>
+  <div id="objective">SUNSTONES 0 / 12 · SEARCH BOTH SHORES</div>
   <div id="crosshair"></div>
   <div id="toast"></div>
   <div id="block-name">Slate Stone</div>
   <div id="hotbar"></div>
-  <div id="hint">LMB mine · RMB / F place · 1-6 blocks · Wheel select · Esc pause</div>
+  <div id="hint">LMB mine · RMB / F place · 1-7 blocks · Wheel select · Esc pause</div>
 </div>
 
 <div id="screen-title" class="screen">
   <div class="title-wrap">
     <p class="eyebrow">A VOXEL SANDBOX OF SALT AND STONE</p>
     <h1 class="logo"><span class="logo-tide">TIDE</span><span class="logo-forge">FORGE</span></h1>
-    <p class="tagline">Mine the island. Raise your stones.<br>Outbuild the sea.</p>
+    <p class="tagline">Mine two shores. Raise your stones.<br>Outbuild the sea.</p>
     <div class="howto">
       <div>
         <h3>WALK &amp; LOOK</h3>
@@ -151,15 +159,15 @@
       </div>
       <div>
         <h3>SHAPE THE ISLAND</h3>
-        <p><b>Left click</b> mine · <b>Right click / F</b> place<br><b>1–6</b> or <b>wheel</b> pick a block</p>
+        <p><b>Left click</b> mine · <b>Right click / F</b> place<br><b>1–7</b> or <b>wheel</b> pick a block</p>
       </div>
       <div>
         <h3>THE TIDE</h3>
-        <p>Every <b>40 seconds</b> the sea climbs and falls. It eats stone below the salt line — <b>build high</b>.</p>
+        <p>Every <b>40 seconds</b> the sea climbs and falls, and the light keeps its hours: low water is <b>dawn</b>, high water <b>dusk</b>. It eats stone below the salt line — even the old <b>Saltspan</b> crossing — and a thin rim it undercuts <b>slides into the sea</b>, so <b>build high</b>. At low water it also leaves <b>weirstone</b> on the shore: the one block the tide cannot eat. Carry it off before the flood, or lose it.</p>
       </div>
       <div>
         <h3>THE GOAL</h3>
-        <p>Dig out <b>8 sunstones</b>, then reach the <b>beacon</b> on the summit. Deep water drowns you.</p>
+        <p>Dig out <b>12 sunstones</b> across both shores — the <b>drift camp</b> hides six, four of them crated on its salvage — then light the <b>beacon</b>. Deep water drowns you.</p>
       </div>
     </div>
     <button id="start-button" class="btn">ENTER THE TIDE</button>
@@ -186,7 +194,9 @@
     <p>The tide took its tithe, but you built above it and lit the amber fire.</p>
     <div class="stats">
       <div><span>FORGE TIME</span><b id="win-time">4:19</b></div>
-      <div><span>SUNSTONES</span><b id="win-gems">8 / 8</b></div>
+      <div><span>SUNSTONES</span><b id="win-gems">12 / 12</b></div>
+      <div><span>LOST TO THE TIDE</span><b id="win-lost">0</b></div>
+      <div><span>BROUGHT DOWN</span><b id="win-fell">0</b></div>
     </div>
     <button id="win-restart" class="btn">FORGE ANOTHER ISLAND</button>
   </div>
@@ -198,7 +208,7 @@
     <h2>THE TIDE CLAIMS YOU</h2>
     <p id="lose-reason">You drowned beneath the tide.</p>
     <div class="stats">
-      <div><span>SUNSTONES</span><b id="lose-gems">0 / 8</b></div>
+      <div><span>SUNSTONES</span><b id="lose-gems">0 / 12</b></div>
     </div>
     <button id="lose-restart" class="btn">TRY ANOTHER ISLAND</button>
   </div>

@@ -4,17 +4,23 @@
 /** The fixed simulation step, in seconds. */
 export const STEP = 1 / 60;
 
-/** The voxel grid, in cells: an island sits inside it with open water around it. */
-export const WORLD = { sx: 56, sy: 48, sz: 56, radius: 27, chunk: 16 };
+/** The voxel grid, in cells: two shores sit inside it with open water all around them. */
+export const WORLD = { sx: 72, sy: 48, sz: 72, chunk: 16 };
 
 /** The tide: the sea climbs from low to high and back every `period` seconds. */
 export const SEA = { low: 10, high: 15, period: 40 };
 
-/** How many sunstones a seed hides. */
-export const GEMS = 8;
+/** How many sunstones a seed hides: six on each shore, the ladder's twelve. */
+export const GEMS = 12;
 
 /** The part of the shore the tide can eat, and how fast it chews. */
-export const ERODE = { min: SEA.low - 1, max: SEA.high + 0.6, interval: 0.62, perTick: 3 };
+export const ERODE = { min: SEA.low - 1, max: SEA.high + 0.6, interval: 0.62, perTick: 4, attempts: 110 };
+
+/**
+ * The ebb's wrack: at every low water the sea strands a handful of weirstone along the shore — the
+ * one stone it cannot eat — and the flood takes back whatever the player has not carried off.
+ */
+export const WRACK = { nodes: 10, min: 7, max: 13, yield: 2, band: 2 };
 
 /** The player's body, speed and reach, in blocks and seconds. */
 export const PLAYER = {
@@ -39,6 +45,7 @@ export const GLASS = 6;
 export const SUNSTONE = 7;
 export const BEDROCK = 8;
 export const BEACON = 9;
+export const EBB = 10;
 
 /** Every block: a tile for its top, side and bottom faces, and whether the tide can eat it. */
 export const BLOCKS = [
@@ -52,13 +59,16 @@ export const BLOCKS = [
   { id: SUNSTONE, name: 'Sunstone', solid: true, glass: false, erodable: false, drop: null, color: 0xffc247, tiles: { top: 9, side: 9, bottom: 9 } },
   { id: BEDROCK, name: 'Understone', solid: true, glass: false, erodable: false, drop: null, color: 0x2b2f38, tiles: { top: 10, side: 10, bottom: 10 } },
   { id: BEACON, name: 'Tide Beacon', solid: true, glass: false, erodable: false, drop: null, color: 0xffd27a, tiles: { top: 11, side: 11, bottom: 11 } },
+  // The sea leaves this one behind and cannot take it back: weir-stone rides the ebb, and only the
+  // player can set it down above the water it was stranded by.
+  { id: EBB, name: 'Weirstone', solid: true, glass: false, erodable: false, drop: null, color: 0xc9d6cd, tiles: { top: 13, side: 13, bottom: 13 } },
 ];
 
 /** The hotbar: what the player can place, in key order. */
-export const HOTBAR = [STONE, WOOD, GLASS, LEAVES, SAND, GRASS];
+export const HOTBAR = [STONE, WOOD, GLASS, LEAVES, SAND, GRASS, EBB];
 
-/** What a fresh forge begins with. */
-export const START_INV = { [STONE]: 40, [WOOD]: 24, [GLASS]: 16, [LEAVES]: 20, [SAND]: 24, [GRASS]: 12 };
+/** What a fresh forge begins with: a few weirstone, so the sea-proof stone can be tried at once. */
+export const START_INV = { [STONE]: 40, [WOOD]: 24, [GLASS]: 16, [LEAVES]: 20, [SAND]: 24, [GRASS]: 12, [EBB]: 4 };
 
 /** Minutes and seconds, for the end screens. */
 export function clockText(seconds) {

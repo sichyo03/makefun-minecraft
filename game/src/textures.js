@@ -195,7 +195,30 @@ export function createAtlas(THREE) {
     ctx.fillRect(0, PX * 14, TILE_PX, PX);
   });
 
-  // 12 to 15: a mossy stone accent for the summit plinth.
+  // 13: weirstone, pale salt-bitten rock banded with the marks the ebb left on it.
+  tile(13, () => {
+    speckle(ctx, rand, '#b3c4bd', ['#a2b3ac', '#c6d6ce', '#93a49d', '#d3e2da'], 90);
+    ctx.fillStyle = 'rgba(240, 250, 244, 0.9)';
+    for (let i = 0; i < 5; i += 1) {
+      const y = Math.floor(rand() * 5) * PX;
+      ctx.fillRect(Math.floor(rand() * 9) * PX, y, PX * (2 + Math.floor(rand() * 4)), PX);
+    }
+    ctx.fillStyle = 'rgba(236, 249, 243, 0.75)';
+    ctx.fillRect(0, 0, TILE_PX, PX);
+    ctx.strokeStyle = '#6f8b84';
+    ctx.lineWidth = PX;
+    ctx.beginPath();
+    ctx.moveTo(0, PX * 9);
+    ctx.lineTo(PX * 6, PX * 10);
+    ctx.lineTo(PX * 9, PX * 14);
+    ctx.moveTo(PX * 10, PX * 3);
+    ctx.lineTo(PX * 13, PX * 6);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(92, 132, 130, 0.55)';
+    ctx.fillRect(PX * 3, PX * 12, PX * 3, PX);
+  });
+
+  // 12 and 14 to 15: a mossy stone accent for the summit plinth.
   tile(12, () => {
     speckle(ctx, rand, '#6f7a86', ['#7f8a96', '#5f6975', '#8b96a2'], 80);
     ctx.fillStyle = '#4e8a54';

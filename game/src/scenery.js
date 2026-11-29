@@ -63,14 +63,14 @@ export function createScenery(THREE, scene, world) {
   // Low sun, a warm disc behind the island.
   const sun = new THREE.Sprite(
     new THREE.SpriteMaterial({
-      map: glowTexture(THREE, 'rgba(255,214,142,0.9)'),
+      map: glowTexture(THREE, 'rgba(255,214,142,0.62)'),
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     }),
   );
-  sun.position.set(cx + 96, 76, cz - 150);
-  sun.scale.set(64, 64, 1);
+  sun.position.set(cx + 96, 72, cz - 150);
+  sun.scale.set(38, 38, 1);
   scene.add(sun);
 
   // Voxel clouds, drifting very slowly.
@@ -215,6 +215,52 @@ export function createScenery(THREE, scene, world) {
   const beaconLight = new THREE.PointLight(0xffc36a, 1.6, 26, 1.6);
   scene.add(beaconLight);
 
+  // The drift camp's fire: a warm mote across the channel, the first sign that another forger
+  // once crossed this water and got above the salt line.
+  const camp = world.state.camp;
+  let fireLight = null;
+  let fireGlow = null;
+  if (camp?.fire) {
+    fireGlow = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: glowTexture(THREE, 'rgba(255,146,58,0.92)', 64),
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    fireGlow.position.set(camp.fire.x + 0.5, camp.fire.y + 0.55, camp.fire.z + 0.5);
+    fireGlow.scale.set(2.6, 2.6, 1);
+    fireGlow.renderOrder = 5;
+    scene.add(fireGlow);
+    fireLight = new THREE.PointLight(0xff9c4a, 1.4, 14, 1.5);
+    fireLight.position.copy(fireGlow.position);
+    scene.add(fireLight);
+  }
+
+  // How hard the amber things on the island burn: the sea clock turns it up as the day fails.
+  let amber = 1;
+
+  /**
+   * The sea clock's palette: the dome, the sun disc, the sea's own three colours and the clouds
+   * all take the same hour, and the glows brighten against it.
+   */
+  function setLight(p) {
+    sky.material.uniforms.top.value.copy(p.skyTop);
+    sky.material.uniforms.horizon.value.copy(p.skyHorizon);
+    sky.material.uniforms.low.value.copy(p.skyLow);
+    sun.position.set(cx + 96 + p.discShift, p.discY, cz - 150);
+    sun.scale.set(p.discScale, p.discScale, 1);
+    sun.material.color.copy(p.disc);
+    sun.material.opacity = p.discAlpha;
+    waterMaterial.uniforms.uDeep.value.copy(p.waterDeep);
+    waterMaterial.uniforms.uShallow.value.copy(p.waterShallow);
+    waterMaterial.uniforms.uFoam.value.copy(p.waterFoam);
+    cloudMaterial.color.copy(p.cloud);
+    cloudMaterial.opacity = p.cloudAlpha;
+    amber = 1 + p.sink * 1.1;
+  }
+
   function update(dt, level, time, playerPos) {
     water.position.y = level;
     waterMaterial.uniforms.uTime.value = time;
@@ -226,6 +272,14 @@ export function createScenery(THREE, scene, world) {
     beam.position.set(beacon.x + 0.5, beacon.top + 12, beacon.z + 0.5);
     beam.material.uniforms.uTime.value = time;
     beaconLight.position.set(beacon.x + 0.5, beacon.top + 1.2, beacon.z + 0.5);
+    beaconLight.intensity = 1.0 + amber * 0.75;
+
+    if (fireLight) {
+      const flicker = 0.86 + 0.1 * Math.sin(time * 6.7) + 0.06 * Math.sin(time * 11.3);
+      fireLight.intensity = (0.9 + flicker * 0.65) * (0.75 + amber * 0.4);
+      fireGlow.material.opacity = Math.min(1, (0.55 + flicker * 0.3) * (0.8 + amber * 0.35));
+      fireGlow.scale.set(2.2 + flicker * 0.6, 2.2 + flicker * 0.6, 1);
+    }
 
     for (let i = 0; i < gemSprites.length; i += 1) {
       const gem = world.state.gems[i];
@@ -239,12 +293,12 @@ export function createScenery(THREE, scene, world) {
         const d = Math.hypot(playerPos.x - gem.x, playerPos.z - gem.z);
         opacity = d < 30 ? 0.14 + (1 - d / 30) * 0.42 : 0.06;
       }
-      sprite.material.opacity = opacity * (0.75 + 0.25 * Math.sin(time * 2.4 + i));
+      sprite.material.opacity = Math.min(1, opacity * amber * (0.75 + 0.25 * Math.sin(time * 2.4 + i)));
       const scale = 1.3 + 0.25 * Math.sin(time * 1.8 + i * 1.3);
       sprite.scale.set(scale, scale, 1);
     }
   }
 
   syncGems();
-  return { update, syncGems, water };
+  return { update, syncGems, setLight, water };
 }

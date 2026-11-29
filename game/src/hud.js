@@ -17,6 +17,9 @@ export function createHud() {
     tideState: $('tide-state'),
     tideNext: $('tide-next'),
     tideArrow: $('tide-arrow'),
+    tideRisk: $('tide-risk'),
+    tideWrack: $('tide-wrack'),
+    seaClock: $('sea-clock'),
     hotbar: $('hotbar'),
     blockName: $('block-name'),
     toast: $('toast'),
@@ -26,6 +29,8 @@ export function createHud() {
     seedLabel: $('seed-label'),
     winTime: $('win-time'),
     winGems: $('win-gems'),
+    winLost: $('win-lost'),
+    winFell: $('win-fell'),
     loseReason: $('lose-reason'),
     loseGems: $('lose-gems'),
     title: $('screen-title'),
@@ -76,6 +81,8 @@ export function createHud() {
     if (name === 'win' && data) {
       el.winTime.textContent = clockText(data.time);
       el.winGems.textContent = `${data.gems} / ${GEMS}`;
+      el.winLost.textContent = String(data.lost ?? 0);
+      if (el.winFell) el.winFell.textContent = String(data.fell ?? 0);
     }
     if (name === 'lose' && data) {
       el.loseReason.textContent = data.reason;
@@ -108,6 +115,21 @@ export function createHud() {
     el.tideState.textContent = tide.rising ? 'RISING' : 'FALLING';
     el.tideArrow.textContent = tide.rising ? '▲' : '▼';
     el.tideNext.textContent = `${tide.nextLabel} TIDE IN ${Math.max(1, Math.ceil(tide.nextIn))} s`;
+    const hour = tideRatio < 0.18 ? 'DAWN' : tideRatio < 0.72 ? 'AFTERNOON' : 'DUSK';
+    el.seaClock.textContent = `SEA CLOCK · ${hour}`;
+    el.seaClock.classList.toggle('dusk', tideRatio >= 0.72);
+    if (state.atRisk > 0) {
+      el.tideRisk.textContent = `${state.atRisk} OF YOUR STONES BELOW THE SALT LINE`;
+      el.tideRisk.classList.add('danger');
+    } else {
+      el.tideRisk.textContent = `SALT LINE ${SEA.high.toFixed(1)} m · ALL CLEAR`;
+      el.tideRisk.classList.remove('danger');
+    }
+
+    // The ebb's wrack: how much weirstone is still waiting on the sand for the flood.
+    const wrack = world.wrackRemaining?.() ?? 0;
+    el.tideWrack.classList.toggle('hidden', wrack <= 0);
+    if (wrack > 0) el.tideWrack.textContent = `EBB WRACK · ${wrack} WEIRSTONE ASHORE`;
 
     slots.forEach((slot, i) => {
       const id = HOTBAR[i];
@@ -122,7 +144,7 @@ export function createHud() {
       el.objective.textContent = `BEACON ${d} m · CLIMB TO THE SUMMIT`;
       el.objective.classList.add('ready');
     } else {
-      el.objective.textContent = `SUNSTONES ${state.gems} / ${GEMS} · SEARCH THE ISLAND`;
+      el.objective.textContent = `SUNSTONES ${state.gems} / ${GEMS} · SEARCH BOTH SHORES`;
       el.objective.classList.remove('ready');
     }
   }

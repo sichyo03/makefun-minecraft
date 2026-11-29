@@ -135,25 +135,29 @@ export function createPlayer(THREE) {
   }
 
   function spawn(world) {
-    const ccx = (WORLD.sx - 1) / 2;
-    const ccz = (WORLD.sz - 1) / 2;
+    const forge = world.state.islands?.[0] ?? { x: (WORLD.sx - 1) / 2, z: (WORLD.sz - 1) / 2, r: 16 };
+    const camp = world.state.camp;
+    // Face the drift camp across the channel: the crossing is the first thing a new forge sees.
+    const toward = camp ? Math.atan2(camp.z - forge.z, camp.x - forge.x) : -0.9;
     let spot = null;
-    for (let i = 0; i < 90 && !spot; i += 1) {
-      const angle = -0.9 + i * 0.17;
-      const radius = 14 + (i % 4) * 1.7;
-      const x = Math.round(ccx + Math.cos(angle) * radius);
-      const z = Math.round(ccz + Math.sin(angle) * radius);
+    for (let i = 0; i < 140 && !spot; i += 1) {
+      const angle = toward + (i % 2 === 0 ? 1 : -1) * Math.ceil(i / 2) * 0.14;
+      const radius = forge.r * (0.66 + (i % 5) * 0.06);
+      const x = Math.round(forge.x + Math.cos(angle) * radius);
+      const z = Math.round(forge.z + Math.sin(angle) * radius);
       const h = world.topSolid(x, z);
       if (h >= SEA.low + 1 && h <= SEA.low + 5) spot = { x, z, h };
     }
     if (!spot) {
-      const x = Math.round(ccx);
-      const z = Math.round(ccz) + 8;
+      const x = Math.round(forge.x);
+      const z = Math.round(forge.z) + 8;
       spot = { x, z, h: world.topSolid(x, z) };
     }
     pos.set(spot.x + 0.5, spot.h + 1.02, spot.z + 0.5);
     vel.set(0, 0, 0);
-    p.yaw = Math.atan2(-(ccx - pos.x), -(ccz - pos.z));
+    p.yaw = camp
+      ? Math.atan2(-(camp.x - pos.x), -(camp.z - pos.z))
+      : Math.atan2(-(forge.x - pos.x), -(forge.z - pos.z));
     p.pitch = 0.04;
     p.onGround = false;
     p.inWater = false;

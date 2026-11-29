@@ -111,9 +111,22 @@ export function createAudio() {
       tone(190, 0.1, 'sine', 0.22, 95);
       noiseBurst(0.06, 700, 0.14);
     },
+    /** Loose sand dropping out of the air and settling with a soft thud. */
+    sand() {
+      if (!ctx) return;
+      noiseBurst(0.12, 420, 0.16, 'lowpass');
+      tone(95, 0.1, 'sine', 0.1, 55);
+    },
     erode() {
       if (!ctx) return;
       noiseBurst(0.22, 320, 0.1, 'lowpass');
+    },
+    /** A shore losing its footing: a low grind under a scatter of falling grit. */
+    crumble() {
+      if (!ctx) return;
+      noiseBurst(0.48, 190, 0.17, 'lowpass');
+      noiseBurst(0.32, 900, 0.06, 'bandpass', 0.05);
+      tone(88, 0.36, 'sine', 0.13, 48);
     },
     splash() {
       if (!ctx) return;
@@ -129,6 +142,14 @@ export function createAudio() {
     hurt() {
       if (!ctx) return;
       tone(140, 0.22, 'sawtooth', 0.16, 70);
+    },
+    /** Thunder over the channel: a low boom and a scatter of high crackle. */
+    thunder() {
+      if (!ctx) return;
+      noiseBurst(0.9, 120, 0.28, 'lowpass');
+      noiseBurst(0.35, 1800, 0.12, 'bandpass', 0.05);
+      tone(52, 0.7, 'sine', 0.16, 34);
+      tone(104, 0.5, 'triangle', 0.08, null, 0.12);
     },
     win() {
       if (!ctx) return;

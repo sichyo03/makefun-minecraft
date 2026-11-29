@@ -3,8 +3,9 @@
 //
 // ?seed=N fixes the world. ?shot=start|play|build|end stages that scene, paints it a few frames
 // and sets window.__shotReady for a screenshot.
-import { PLAYER, SEA, STEP } from './config.js';
+import { BLOCKS, EBB, PLAYER, SEA, STEP } from './config.js';
 import { createAudio } from './audio.js';
+import { createDaylight } from './daylight.js';
 import { createEffects } from './effects.js';
 import { createGame, MODE_LOST, MODE_PAUSED, MODE_PLAY, MODE_TITLE, MODE_WON } from './game.js';
 import { createHud } from './hud.js';
@@ -13,6 +14,7 @@ import { createPlayer } from './player.js';
 import { createScenery } from './scenery.js';
 import { createAtlas } from './textures.js';
 import { createTerrain } from './voxel-mesh.js';
+import { createWeather } from './weather.js';
 import { createWorld } from './world.js';
 import { stageShot } from './shots.js';
 
@@ -36,6 +38,7 @@ scene.fog = new THREE.Fog(0xa9cfd8, 78, 205);
 const camera = new THREE.PerspectiveCamera(74, window.innerWidth / window.innerHeight, 0.08, 430);
 
 const world = createWorld(seed);
+let weather = null;
 const player = createPlayer(THREE);
 const atlas = createAtlas(THREE);
 const terrain = createTerrain(THREE, scene, world, atlas);
@@ -45,12 +48,16 @@ const hud = createHud();
 const input = createInput(canvas);
 const audio = createAudio();
 
-scene.add(new THREE.HemisphereLight(0xd7eef5, 0x2b3a2c, 1.0));
+const hemiLight = new THREE.HemisphereLight(0xd7eef5, 0x2b3a2c, 1.0);
+scene.add(hemiLight);
 const sunLight = new THREE.DirectionalLight(0xffe9c4, 1.35);
 sunLight.position.set(68, 96, 34);
 sunLight.target.position.set((world.width - 1) / 2, 10, (world.depth - 1) / 2);
 scene.add(sunLight);
 scene.add(sunLight.target);
+
+// The sea's clock: the light keeps the tide's hours, so high water always arrives at dusk.
+const daylight = createDaylight(THREE, { scenery, sunLight, hemiLight, renderer });
 
 const hooks = {
   mine(hit) {
@@ -61,9 +68,58 @@ const hooks = {
     effects.burst(cell.x, cell.y, cell.z, 0xd8e6df, 5, 1.5);
     audio.place();
   },
+  wrack(cells) {
+    // Salt spray where the ebb sets its weirstone down on the wet sand.
+    for (const c of cells) effects.burst(c.x + 0.5, c.y + 0.9, c.z + 0.5, 0xe4f2ea, 6, 1.9);
+  },
+  wash(cells) {
+    // The flood closing over the wrack it left behind.
+    for (const c of cells) {
+      effects.dissolve(c.x, c.y, c.z, EBB);
+      effects.burst(c.x + 0.5, game.state.waterLevel + 0.1, c.z + 0.5, 0xdcf6f7, 8, 2.2);
+    }
+    if (cells.length > 0) audio.splash();
+  },
   erode({ x, y, z, id }) {
     effects.dissolve(x, y, z, id);
+    // A white wash at the waterline where the sea is taking the stone under it.
+    if (y + 1 >= game.state.waterLevel - 1) effects.burst(x, game.state.waterLevel, z, 0xdcf6f7, 3, 1.4);
     audio.erode();
+  },
+  crumble(cells) {
+    // The rim sliding into the hole the sea just opened: chips of its own stone, a wash of spray
+    // where the lip goes under, and the low grumble of a shore losing its footing.
+    let wet = 0;
+    for (const cell of cells) {
+      effects.burst(cell.x + 0.5, cell.to + 0.7, cell.z + 0.5, BLOCKS[cell.id].color, 6, 2.4);
+      if (cell.to + 1 < game.state.waterLevel) {
+        effects.dissolve(cell.x, cell.to, cell.z, cell.id);
+        wet += 1;
+      }
+    }
+    audio.crumble();
+    if (wet > 0) audio.splash();
+  },
+  fell(cells) {
+    // A whole mass coming down at once: chips where it lands, and the long grind of stone settling.
+    let wet = 0;
+    for (const cell of cells) {
+      effects.burst(cell.x + 0.5, cell.y + 0.5, cell.z + 0.5, BLOCKS[cell.id].color, 3, 2.0);
+      effects.burst(cell.x + 0.5, cell.to + 0.6, cell.z + 0.5, BLOCKS[cell.id].color, 3, 2.6);
+      if (cell.to + 1 < game.state.waterLevel) {
+        effects.dissolve(cell.x, cell.to, cell.z, cell.id);
+        wet += 1;
+      }
+    }
+    audio.crumble();
+    if (wet > 0) audio.splash();
+  },
+  sandFall(cells) {
+    // Loose sand dropping out of the air: a scatter of pale grains and a soft thud where it lands.
+    for (const cell of cells) {
+      effects.burst(cell.x + 0.5, cell.to + 0.9, cell.z + 0.5, 0xd9c184, 4, 1.8);
+    }
+    audio.sand?.();
   },
   gem(hit) {
     effects.burst(hit.x, hit.y, hit.z, 0xffc247, 24, 5.2);
@@ -78,7 +134,7 @@ const hooks = {
   },
   win() {
     audio.win();
-    hud.showScreen('win', { time: game.state.time, gems: game.state.gems });
+    hud.showScreen('win', { time: game.state.time, gems: game.state.gems, lost: game.state.workEaten, fell: game.state.fell });
     if (document.pointerLockElement) document.exitPointerLock();
   },
   lose(reason) {
@@ -91,11 +147,13 @@ const hooks = {
   },
   onReset() {
     effects.clear();
+    weather?.clear();
     scenery.syncGems();
   },
 };
 
 const game = createGame(world, player, hooks);
+weather = createWeather(THREE, scene, world, { audio, effects, game, player, hooks });
 hud.setSeed(seed);
 hud.showHud(false);
 hud.showScreen('title');
@@ -190,7 +248,7 @@ function setWaterFog() {
     scene.fog.near = 2;
     scene.fog.far = 36;
   } else {
-    scene.fog.color.setHex(0xa9cfd8);
+    scene.fog.color.copy(daylight.palette.fog);
     scene.fog.near = 78;
     scene.fog.far = 205;
   }
@@ -222,8 +280,10 @@ function frame(now) {
   }
 
   syncCamera(dt);
+  daylight.update(game.state.waterLevel);
   terrain.update();
   effects.update(dt);
+  weather?.update(dt, game.state.waterLevel, player.pos);
   scenery.update(dt, game.state.waterLevel, elapsed, player.pos);
   hud.update(game.state, game.tideInfo(), player, world);
   setWaterFog();
@@ -237,6 +297,8 @@ function runShot(name) {
   scenery.syncGems();
   let painted = 0;
   function paint() {
+    daylight.update(game.state.waterLevel);
+    weather?.update(0.016, game.state.waterLevel, player.pos);
     scenery.update(0.016, game.state.waterLevel, 2, player.pos);
     hud.update(game.state, game.tideInfo(), player, world);
     setWaterFog();
