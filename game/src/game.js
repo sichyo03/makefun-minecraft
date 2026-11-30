@@ -2,6 +2,7 @@
 // placing through the voxel ray, the tide eating the shore, the twelve sunstones and the beacon
 // that ends the run — plus the ways it can end badly.
 import { AIR, BEACON, BEDROCK, BLOCKS, EBB, ERODE, GEMS, HOTBAR, PLAYER, SEA, START_INV, SUNSTONE, WATER, WRACK, isKingTide, tideHighOf } from './config.js';
+import { FEATS, featCount, freshFeats } from './feats.js';
 
 export const MODE_TITLE = 'title';
 export const MODE_PLAY = 'play';
@@ -51,9 +52,29 @@ export function createGame(world, player, hooks = {}) {
     // The wider give-way: blocks of unsupported stonework brought down as a mass.
     fell: 0,
     fallSeen: false,
+    // Storm surge: while the weather is stormy, waves splash a block above the waterline.
+    stormy: false,
+    stormSplash: SEA.low,
+    // The Tidekeeper's feats: optional side-goals tracked beside the sunstones, and the side of the
+    // Saltspan the player was last seen on (so a crossing can be read as a crossing).
+    feats: freshFeats(),
+    spanSide: 0,
+    prevPhase: 0,
   };
   const ps = player.state;
   const toast = (text) => hooks.toast?.(text);
+
+  /**
+   * A Tidekeeper's feat, earned once. It announces itself under the tide forecast and lives on the
+   * win screen; nothing about the run's ending depends on it.
+   */
+  function markFeat(id) {
+    if (state.feats[id]) return;
+    state.feats[id] = true;
+    const feat = FEATS.find((f) => f.id === id);
+    if (feat) toast(`Tidekeeper's feat — ${feat.name}.`);
+    hooks.feat?.(id, featCount(state.feats));
+  }
   // The columns the Saltspan was built on, so the tide eating it can be called out.
   const bridgeCols = new Set();
   function indexBridge() {
@@ -122,6 +143,11 @@ export function createGame(world, player, hooks = {}) {
     state.rimSeen = false;
     state.fell = 0;
     state.fallSeen = false;
+    state.stormy = false;
+    state.stormSplash = SEA.low;
+    state.feats = freshFeats();
+    state.spanSide = 0;
+    state.prevPhase = 0;
     indexBridge();
     // Every run opens on low water, so the ebb has already left its wrack along the shore.
     world.scatterWrack(WRACK.nodes);
@@ -224,6 +250,7 @@ export function createGame(world, player, hooks = {}) {
       // A stranded weirstone: only carrying it off before the flood keeps it.
       const node = world.claimWrack(hit.x, hit.y, hit.z);
       state.inv[EBB] = (state.inv[EBB] || 0) + (node ? WRACK.yield : 1);
+      if (node) markFeat('wrack');
       hooks.mine?.(hit);
       if (!state.ebbSeen) {
         state.ebbSeen = true;
@@ -250,6 +277,8 @@ export function createGame(world, player, hooks = {}) {
     world.set(cell.x, cell.y, cell.z, id);
     state.placed.set(`${cell.x},${cell.y},${cell.z}`, id);
     state.inv[id] -= 1;
+    // Weirstone set where the flood will cover it: the one stone the sea cannot take back.
+    if (id === EBB && cell.y + 1 <= SEA.high) markFeat('weir');
     hooks.place?.(cell, id);
   }
 
@@ -260,7 +289,7 @@ export function createGame(world, player, hooks = {}) {
    */
   function erodeTick() {
     let eaten = 0;
-    const ceiling = Math.min(ERODE.max, state.waterLevel);
+    const ceiling = Math.min(ERODE.max, state.waterLevel + (state.stormy ? 1 : 0));
     for (let attempt = 0; attempt < 70 && eaten < ERODE.perTick; attempt += 1) {
       const x = 1 + Math.floor(Math.random() * (world.width - 2));
       const z = 1 + Math.floor(Math.random() * (world.depth - 2));
@@ -312,12 +341,13 @@ export function createGame(world, player, hooks = {}) {
         // block more of the shore on its way out, so that ebb strands its weirstone a block higher.
         const risk = refreshRisk();
         const previous = tide.cycle - 1;
-        const lift = previous >= 0 && isKingTide(previous) ? 1 : 0;
+        const lift = (previous >= 0 && isKingTide(previous) ? 1 : 0) + (state.stormy ? 1 : 0);
         const count = WRACK.min + Math.floor(Math.random() * (WRACK.max - WRACK.min + 1));
         const stranded = world.scatterWrack(count, lift);
         hooks.wrack?.(stranded);
         const parts = [];
         if (tide.king) parts.push('a KING TIDE is coming — one block over the salt line');
+        if (state.stormy) parts.push('a STORM SURGE is splashing above the waterline');
         if (stranded.length > 0) parts.push(`${stranded.length} weirstone stranded on the shore`);
         if (risk > 0) parts.push(`${risk} of your stones below the ${tide.nextHighKing ? 'king line' : 'salt line'}`);
         toast(parts.length > 0 ? `Low water — ${parts.join('; ')}.` : 'Low water. The sea draws back.');
@@ -348,6 +378,11 @@ export function createGame(world, player, hooks = {}) {
     if (controls.slot >= 0 && controls.slot < HOTBAR.length) state.slot = controls.slot;
 
     player.update(dt, controls, world, state.waterLevel);
+    // Riding out a king tide: the flood turns at its highest while the player keeps their head above
+    // it. The check is on the turn itself, so the feat is earned at the worst of the sea.
+    const atPeak = state.prevPhase < 0.5 && tide.phase >= 0.5;
+    state.prevPhase = tide.phase;
+    if (atPeak && tide.king && !ps.headUnder) markFeat('king');
     if (ps.splash) {
       hooks.splash?.(ps.splashPower);
       if (!state.swimSeen) {
@@ -419,6 +454,33 @@ export function createGame(world, player, hooks = {}) {
       if (near < 9) {
         state.bridgeSeen = true;
         toast('The Saltspan — the old crossing. Dry at low tide, knee-deep at high.');
+      }
+    }
+    // Crossing the Saltspan at high water: both banks of the channel seen while the sea stands over
+    // the old crossing. Only a body on the span's own line counts — swimming the channel beside it
+    // is its own way across, not this feat.
+    if (bridge?.cells?.length > 1 && !state.feats.span) {
+      const first = bridge.cells[0];
+      const last = bridge.cells[bridge.cells.length - 1];
+      const ux = last.x - first.x;
+      const uz = last.z - first.z;
+      const len = Math.hypot(ux, uz) || 1;
+      const nx = ux / len;
+      const nz = uz / len;
+      const dx = player.pos.x - bridge.mid.x - 0.5;
+      const dz = player.pos.z - bridge.mid.z - 0.5;
+      const across = dx * nx + dz * nz;
+      const alongside = Math.abs(-dx * nz + dz * nx);
+      const onSpan = alongside < 8 && player.pos.y > bridge.deck - 5 && player.pos.y < bridge.deck + 6;
+      if (onSpan) {
+        const high = state.waterLevel >= SEA.high - 0.45;
+        if (across > 1.5) {
+          if (state.spanSide === -1 && high) markFeat('span');
+          state.spanSide = 1;
+        } else if (across < -1.5) {
+          if (state.spanSide === 1 && high) markFeat('span');
+          state.spanSide = -1;
+        }
       }
     }
 

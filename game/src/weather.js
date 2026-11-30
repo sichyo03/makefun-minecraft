@@ -1,7 +1,11 @@
 // The sky's own tide: rain that thickens as the water climbs, and thunder that breaks over the
 // channel when high water lands at dusk. Drops fall through the air and vanish into the sea,
 // lightning finds the tallest stone on a shore, and the storm spends itself as the ebb returns.
-// Pure scenery: it never touches a block or a body, it only makes the tide feel like weather.
+//
+// Storm surge: when a storm is running the weather stops being scenery. Waves splash a block above
+// the current waterline and can erode there (spray and a splash), and the HUD names the danger a
+// STORM SURGE with a warning. Erosion, wet-stone staining, weirstone wrack and shore-crab
+// behaviour follow the splash line for as long as the storm lasts.
 import { SEA, WORLD } from './config.js';
 
 const DROP_COUNT = 900;
@@ -45,7 +49,6 @@ export function createWeather(THREE, scene, world, { audio, effects, game }) {
   points.renderOrder = 5;
   scene.add(points);
 
-  // Lightning: a brief, bright point light that strikes the tallest stone on the forge isle.
   const beacon = world.state.beacon;
   const strikeX = beacon.x + 0.5;
   const strikeZ = beacon.z + 0.5;
@@ -59,8 +62,22 @@ export function createWeather(THREE, scene, world, { audio, effects, game }) {
   let nextStrike = 4 + Math.random() * 6;
   let strikeCooldown = 0;
 
+  // Storm surge state: an unpredictable, weather-driven spell that splashes a block above the sea.
+  let stormActive = false;
+  let stormTimer = 0;
+  let nextStorm = 5 + Math.random() * 12;
+  let splashTimer = 0;
+
   function sinkOf(waterLevel) {
     return Math.max(0, Math.min(1, (waterLevel - SEA.low) / (SEA.high - SEA.low)));
+  }
+
+  function setStormState(active, waterLevel) {
+    stormActive = active;
+    if (game && game.state) {
+      game.state.stormy = stormActive;
+      game.state.stormSplash = stormActive ? waterLevel + 1 : waterLevel;
+    }
   }
 
   function clear() {
@@ -72,18 +89,41 @@ export function createWeather(THREE, scene, world, { audio, effects, game }) {
     thunderTimer = 0;
     strikeCooldown = 0;
     nextStrike = 4 + Math.random() * 6;
+    stormActive = false;
+    stormTimer = 0;
+    nextStorm = 5 + Math.random() * 12;
+    splashTimer = 0;
+    setStormState(false, SEA.low);
   }
 
   function update(dt, waterLevel, playerPos) {
+    // Advance the storm clock: spells come and go on their own, never on the tide's schedule.
+    if (stormActive) {
+      stormTimer -= dt;
+      if (stormTimer <= 0) {
+        stormActive = false;
+        nextStorm = 14 + Math.random() * 26;
+        setStormState(false, waterLevel);
+      }
+    } else {
+      nextStorm -= dt;
+      if (nextStorm <= 0) {
+        stormActive = true;
+        stormTimer = 9 + Math.random() * 17;
+        splashTimer = 0.6;
+        setStormState(true, waterLevel);
+      }
+    }
+    setStormState(stormActive, waterLevel);
+
     const sink = sinkOf(waterLevel);
-    // Rain thickens with the tide: a drizzle at low water, a downpour at high.
-    const intensity = 0.18 + sink * 0.82;
+    let intensity = 0.18 + sink * 0.82;
+    if (stormActive) intensity = Math.max(intensity, 0.86);
     material.opacity = 0.12 + intensity * 0.55;
-    const windX = 0.9 + sink * 1.6 + Math.sin((waterLevel + 1) * 0.7) * 0.6;
-    const windZ = -0.4 + Math.cos((waterLevel + 2) * 0.5) * 0.5;
+    const windX = (0.9 + sink * 1.6 + Math.sin((waterLevel + 1) * 0.7) * 0.6) * (stormActive ? 1.7 : 1);
+    const windZ = (-0.4 + Math.cos((waterLevel + 2) * 0.5) * 0.5) * (stormActive ? 1.5 : 1);
 
     for (let i = 0; i < DROP_COUNT; i += 1) {
-      // Only the active fraction of drops fall; the rest park above the world.
       if (i / DROP_COUNT > intensity) {
         positions[i * 3 + 1] = TOP + 30;
         continue;
@@ -94,7 +134,6 @@ export function createWeather(THREE, scene, world, { audio, effects, game }) {
       if (positions[i * 3 + 1] < waterLevel + 0.2) {
         resetDrop(i, waterLevel);
       }
-      // Keep drops inside the play area.
       if (positions[i * 3] < cx - AREA / 2) positions[i * 3] = cx + AREA / 2;
       if (positions[i * 3] > cx + AREA / 2) positions[i * 3] = cx - AREA / 2;
       if (positions[i * 3 + 2] < cz - AREA / 2) positions[i * 3 + 2] = cz + AREA / 2;
@@ -102,13 +141,25 @@ export function createWeather(THREE, scene, world, { audio, effects, game }) {
     }
     geometry.attributes.position.needsUpdate = true;
 
-    // Lightning: only when the sea is high and the day is failing.
+    // Storm splash: waves break above the waterline, throwing spray and sound.
+    if (stormActive) {
+      splashTimer -= dt;
+      if (splashTimer <= 0) {
+        splashTimer = 1.4 + Math.random() * 1.9;
+        const sx = cx + (Math.random() - 0.5) * AREA * 0.75;
+        const sz = cz + (Math.random() - 0.5) * AREA * 0.75;
+        if (effects && typeof effects.splash === 'function') effects.splash(sx, waterLevel + 0.1, sz, 0.35 + Math.random() * 0.5);
+        if (Math.random() < 0.4 && audio && typeof audio.splash === 'function') audio.splash();
+      }
+    }
+
     strikeCooldown -= dt;
-    if (sink > 0.72 && strikeCooldown <= 0) {
-      strikeCooldown = nextStrike;
+    const strikeReady = stormActive || sink > 0.72;
+    if (strikeReady && strikeCooldown <= 0) {
+      strikeCooldown = stormActive ? 3 + Math.random() * 5 : nextStrike;
       nextStrike = 5 + Math.random() * 9;
       flash = 1;
-      thunderTimer = 0.35 + Math.random() * 1.1;
+      thunderTimer = 0.25 + Math.random() * 0.9;
       if (effects && typeof effects.burst === 'function') {
         effects.burst(strikeX, strikeY, strikeZ, 0xeaf2ff, 18, 4.0);
       }

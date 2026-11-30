@@ -2,6 +2,7 @@
 // exact scene with the real world, rules and renderer: a title vista of both islands, a broken
 // crossing the high tide is eating, a tower above the salt line, and the beacon's win screen.
 import { AIR, BEACON, EBB, GEMS, SEA, STONE, WATER, WOOD } from './config.js';
+import { featCount } from './feats.js';
 import { MODE_PLAY, MODE_TITLE, MODE_WON } from './game.js';
 
 function box(world, x0, y0, z0, x1, y1, z1, id) {
@@ -20,7 +21,7 @@ function standOn(world, player, x, z, feet) {
 
 
 export function stageShot(name, ctx) {
-  const { game, world, player, camera, hud, effects, scenery, crabs } = ctx;
+  const { game, world, player, camera, hud, effects, scenery, crabs, fish, shorePlants } = ctx;
   game.reset();
   effects.clear();
   const state = game.state;
@@ -78,6 +79,10 @@ export function stageShot(name, ctx) {
     state.breath = WATER.breath * 0.72;
     state.slot = 2;
     state.inv = { 3: 34, 4: 18, 5: 12, 6: 14, 2: 20, 1: 9 };
+    // Two feats already earned in this run: wrack carried off the sand, and the weirstone pier
+    // below built beneath the line.
+    state.feats.wrack = true;
+    state.feats.weir = true;
 
     // A swimmer treads the water off the span's shoulder: the side-on vantage is kept, but there
     // is a foam ring and a stroke's spray where they are afloat, and the HUD breath bar is up —
@@ -130,6 +135,16 @@ export function stageShot(name, ctx) {
     // The swimmer's ring, and the last stroke's foam trailing back toward the camera.
     effects.splash(swimX, state.waterLevel + 0.1, swimZ, 0.85);
     effects.splash(swimX + px * 1.9, state.waterLevel + 0.08, swimZ + pz * 1.9, 0.4);
+    // A small school of channel fish, two of them mid-leap over the king tide, so the tide reads
+    // as a living sea and not only a hazard.
+    const fishSpots = [];
+    for (const off of [[-6, -2], [4, 3], [-2, 5]]) {
+      fishSpots.push({ x: mid.x + off[0], z: mid.z + off[1] });
+    }
+    fish.stage(fishSpots);
+    // Salt grass and shore blooms on both banks of the channel, the lowest row already lying flat
+    // under the king tide: the shore itself answers the water.
+    shorePlants.stageNear(mid.x, mid.z, 16, 30);
     effects.update(0.3);
     return;
   }
@@ -211,6 +226,10 @@ export function stageShot(name, ctx) {
       if (crabSpots.length >= 3) break;
     }
     crabs.stage(crabSpots);
+    // Grass and blooms along the beach in front of the pier, standing clear of the ebb line, with
+    // a second row on the open bank the camera looks across.
+    shorePlants.stageNear(beach.x, beach.z, 13, 12);
+    shorePlants.stageNear(beach.x - 3, beach.z - 10, 7, 10);
     state.workEaten = 3;
     game.refreshRisk();
 
@@ -221,6 +240,11 @@ export function stageShot(name, ctx) {
     state.health = 57;
     state.slot = 6;
     state.inv = { 3: 22, 4: 6, 5: 9, 6: 4, 2: 16, 1: 7, 10: 26 };
+    // Three feats on the board at this hour: wrack gathered, the span crossed on a flood, and the
+    // lighthouse's weirstone feet set below the salt line.
+    state.feats.wrack = true;
+    state.feats.span = true;
+    state.feats.weir = true;
     standOn(world, player, beach.x, beach.z, beach.top + 1);
     player.state.yaw = Math.atan2(-ux, -uz);
     player.state.pitch = -0.08;
@@ -246,6 +270,7 @@ export function stageShot(name, ctx) {
   state.health = 68;
   state.workEaten = 3;
   state.fell = 9;
+  state.feats = { wrack: true, span: true, weir: true, king: true };
   state.waterLevel = SEA.high;
   state.tideTime = 20;
   world.washWrack();
@@ -258,6 +283,6 @@ export function stageShot(name, ctx) {
   camera.lookAt(beacon.x + 15, beacon.top - 2, beacon.z - 9);
   camera.updateProjectionMatrix();
   hud.showHud(true);
-  hud.showScreen('win', { time: state.time, gems: GEMS, lost: state.workEaten, fell: state.fell });
+  hud.showScreen('win', { time: state.time, gems: GEMS, lost: state.workEaten, fell: state.fell, feats: featCount(state.feats) });
   scenery.update(0.016, state.waterLevel, 6, player.pos);
 }

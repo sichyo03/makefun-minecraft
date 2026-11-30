@@ -1,6 +1,7 @@
 // The HUD and its screens: sunstone count, vigor, breath while swimming, the tide gauge, the hotbar,
 // brief messages, and the title, pause, win and lose panels. Pure DOM, updated from the game's state.
 import { BLOCKS, GEMS, HOTBAR, SEA, WATER, clockText } from './config.js';
+import { FEATS, featCount } from './feats.js';
 
 const SCREENS = ['title', 'pause', 'win', 'lose'];
 
@@ -10,6 +11,8 @@ export function createHud() {
     hud: $('hud'),
     gems: $('gems'),
     pips: $('gem-pips'),
+    featPips: $('feat-pips'),
+    featCount: $('feat-count'),
     healthFill: $('health-fill'),
     healthNum: $('health-num'),
     breathRow: $('breath-row'),
@@ -42,6 +45,7 @@ export function createHud() {
     winGems: $('win-gems'),
     winLost: $('win-lost'),
     winFell: $('win-fell'),
+    winFeats: $('win-feats'),
     loseReason: $('lose-reason'),
     loseGems: $('lose-gems'),
     title: $('screen-title'),
@@ -54,6 +58,14 @@ export function createHud() {
     const pip = document.createElement('span');
     pip.className = 'pip';
     el.pips.appendChild(pip);
+  }
+
+  // One small diamond per Tidekeeper's feat; its tooltip names the deed and how to earn it.
+  for (const feat of FEATS) {
+    const pip = document.createElement('span');
+    pip.className = 'feat-pip';
+    pip.title = `${feat.name} — ${feat.hint}`;
+    el.featPips.appendChild(pip);
   }
 
   const slots = HOTBAR.map((id, i) => {
@@ -94,6 +106,7 @@ export function createHud() {
       el.winGems.textContent = `${data.gems} / ${GEMS}`;
       el.winLost.textContent = String(data.lost ?? 0);
       if (el.winFell) el.winFell.textContent = String(data.fell ?? 0);
+      if (el.winFeats) el.winFeats.textContent = `${data.feats ?? 0} / ${FEATS.length}`;
     }
     if (name === 'lose' && data) {
       el.loseReason.textContent = data.reason;
@@ -156,6 +169,12 @@ export function createHud() {
     const pips = el.pips.children;
     for (let i = 0; i < pips.length; i += 1) pips[i].classList.toggle('on', i < state.gems);
 
+    // The Tidekeeper's feats: four optional side-goals, lit as they are earned.
+    const featsDone = featCount(state.feats);
+    const featPips = el.featPips.children;
+    for (let i = 0; i < featPips.length; i += 1) featPips[i].classList.toggle('on', Boolean(state.feats?.[FEATS[i].id]));
+    el.featCount.textContent = `${featsDone} / ${FEATS.length}`;
+
     const ratio = Math.max(0, Math.min(1, state.health / 100));
     el.healthFill.style.width = `${ratio * 100}%`;
     el.healthFill.style.background = `hsl(${Math.round(ratio * 118)}, 68%, ${Math.round(38 + ratio * 12)}%)`;
@@ -187,10 +206,13 @@ export function createHud() {
     const flood = tide.rising && tide.nextIn <= (nextKing ? SEA.kingWarn : SEA.warn);
     const slack = !tide.rising && tide.nextIn >= SEA.period / 2 - 3;
     const kingSlack = slack && Boolean(tide.king);
-    el.tidePanel.classList.toggle('flood', flood || slack);
-    el.tidePanel.classList.toggle('king', nextKing || kingSlack);
-    el.tideWarning.classList.toggle('on', flood || slack);
-    if (flood && nextKing) el.tideWarning.textContent = `⚠ KING TIDE IN ${secs} s — ONE BLOCK ABOVE THE SALT LINE`;
+    const stormy = Boolean(state.stormy);
+    el.tidePanel.classList.toggle('flood', (flood || slack) && !stormy);
+    el.tidePanel.classList.toggle('king', (nextKing || kingSlack) && !stormy);
+    el.tidePanel.classList.toggle('storm', stormy);
+    el.tideWarning.classList.toggle('on', flood || slack || stormy);
+    if (stormy) el.tideWarning.textContent = `⚠ STORM SURGE — WAVES TO ${(state.stormSplash ?? tide.level).toFixed(1)} m`;
+    else if (flood && nextKing) el.tideWarning.textContent = `⚠ KING TIDE IN ${secs} s — ONE BLOCK ABOVE THE SALT LINE`;
     else if (flood) el.tideWarning.textContent = `⚠ HIGH WATER IN ${secs} s — GET ABOVE THE SALT LINE`;
     else if (kingSlack) el.tideWarning.textContent = '⚠ KING TIDE — THE SEA IS A BLOCK ABOVE THE SALT LINE';
     else if (slack) el.tideWarning.textContent = '⚠ HIGH WATER — THE SEA IS OVER THE SALT LINE';

@@ -40,6 +40,14 @@
   .pip { width: 10px; height: 6px; border-radius: 2px; background: rgba(210, 238, 236, 0.16); border: 1px solid rgba(210,238,236,0.2); transform: skewX(-16deg); }
   .pip.on { background: linear-gradient(90deg, #ffca63, #ff9f3a); box-shadow: 0 0 8px rgba(255, 180, 70, 0.7); border-color: #ffd88e; }
 
+  /* The Tidekeeper's feats: four optional side-goals, one small diamond each, lit as they are earned. */
+  .feat-line { display: flex; align-items: center; gap: 6px; margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(158, 226, 232, 0.16); white-space: nowrap; }
+  .feat-line .lbl { font-size: 8px; letter-spacing: 0.14em; }
+  #feat-pips { display: flex; gap: 4px; }
+  .feat-pip { width: 8px; height: 8px; transform: rotate(45deg); border-radius: 1px; background: rgba(210, 238, 236, 0.14); border: 1px solid rgba(210, 238, 236, 0.22); }
+  .feat-pip.on { background: linear-gradient(135deg, #a7f0d8, #5fc7a6); border-color: #c9ffe9; box-shadow: 0 0 7px rgba(120, 235, 195, 0.7); }
+  #feat-count { margin-left: auto; font-size: 9px; font-weight: 800; letter-spacing: 0.1em; color: rgba(190, 236, 222, 0.8); }
+
   .tide-panel { width: 322px; text-align: center; transition: border-color 0.25s, box-shadow 0.25s; }
   .tide-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
   #tide-state { font-size: 10px; letter-spacing: 0.16em; font-weight: 800; color: var(--sea); }
@@ -65,6 +73,10 @@
   #tide-king.soon { border-color: rgba(255, 196, 120, 0.55); color: #ffd39a; }
   #tide-king.on { border-color: rgba(255, 122, 92, 0.92); background: rgba(138, 30, 22, 0.78); color: #ffded3; text-shadow: 0 0 11px rgba(255, 110, 70, 0.8); animation: flood-pulse 0.8s ease-in-out infinite; }
   .tide-panel.king { border-color: rgba(255, 120, 84, 0.9); box-shadow: 0 0 0 1px rgba(255, 120, 84, 0.5), 0 10px 34px rgba(182, 42, 30, 0.44); }
+  .tide-panel.storm { border-color: rgba(120, 180, 255, 0.92); box-shadow: 0 0 0 1px rgba(120, 180, 255, 0.5), 0 10px 34px rgba(40, 80, 180, 0.42); }
+  .tide-panel.storm .tide-gauge-track { background: linear-gradient(90deg, rgba(74, 174, 190, 0.26), rgba(120, 180, 255, 0.46) 50%, rgba(90, 140, 230, 0.52)); }
+  .tide-panel.storm .tide-gauge-marker { background: #e6eeff; border-color: #7aa0ff; box-shadow: 0 0 12px rgba(120, 180, 255, 0.95); }
+  .tide-panel.storm #tide-warning { border-color: rgba(140, 190, 255, 0.86); background: rgba(20, 40, 90, 0.74); color: #dfeaff; }
   .tide-panel.king .tide-gauge-track { background: linear-gradient(90deg, rgba(74, 174, 190, 0.26), rgba(255, 96, 72, 0.5) 50%, rgba(232, 70, 58, 0.56)); }
   .tide-panel.king .tide-gauge-marker { background: #ffe6dc; border-color: #ff8a62; box-shadow: 0 0 12px rgba(255, 120, 80, 0.95); }
   .tide-panel.king #tide-warning { border-color: rgba(255, 128, 96, 0.86); background: rgba(134, 28, 20, 0.74); color: #ffdfd2; }
@@ -154,6 +166,8 @@
   .stats div { display: flex; flex-direction: column; gap: 4px; }
   .stats span { font-size: 9px; letter-spacing: 0.22em; color: rgba(214, 240, 238, 0.6); }
   .stats b { font-size: 24px; color: #f3fbf8; }
+  .win-feats { margin: -10px 0 22px; font-size: 10px; letter-spacing: 0.22em; font-weight: 700; color: rgba(214, 240, 238, 0.72); }
+  .win-feats b { margin-left: 8px; font-size: 15px; letter-spacing: 0.04em; color: #a7f0d8; text-shadow: 0 0 12px rgba(110, 235, 190, 0.45); }
   .button-row { display: flex; gap: 12px; justify-content: center; }
 </style>
 </head>
@@ -169,6 +183,7 @@
       <div class="lbl">SUNSTONES</div>
       <div class="gem-line"><span class="gem-star">✦</span><span id="gems">0</span><span class="muted">/ 12</span></div>
       <div id="gem-pips"></div>
+      <div class="feat-line"><span class="lbl">TIDEKEEPER</span><span id="feat-pips"></span><span id="feat-count">0 / 4</span></div>
     </div>
     <div class="panel tide-panel" id="tide-panel">
       <div class="tide-head"><span class="lbl">TIDE FORECAST</span><span id="tide-state">RISING</span><span id="tide-level">10.0 m</span></div>
@@ -235,6 +250,7 @@
       <div>
         <h3>THE GOAL</h3>
         <p>Dig out <b>12 sunstones</b> across both shores — the <b>drift camp</b> hides six, four crated on its salvage. The <b>compass</b> needle points at the nearest one left in the rock. Then light the <b>beacon</b>. The sea <b>floats you</b>: wade in, swim it, and hold <b>Space</b> to kick up onto the bank. Keep your head above water — a breath held under lasts only seconds.</p>
+        <p style="margin-top:10px">Off the main path wait four <b>Tidekeeper's feats</b> — gather the ebb's wrack, cross the <b>Saltspan</b> at high water, set <b>weirstone</b> below the salt line, and ride out a <b>king tide</b>. They light in the HUD as they are earned and are counted at the beacon.</p>
       </div>
     </div>
     <button id="start-button" class="btn">ENTER THE TIDE</button>
@@ -265,6 +281,7 @@
       <div><span>LOST TO THE TIDE</span><b id="win-lost">0</b></div>
       <div><span>BROUGHT DOWN</span><b id="win-fell">0</b></div>
     </div>
+    <div class="win-feats">TIDEKEEPER'S FEATS <b id="win-feats">0 / 4</b></div>
     <button id="win-restart" class="btn">FORGE ANOTHER ISLAND</button>
   </div>
 </div>
