@@ -24,14 +24,24 @@ function tintAt(x, y, z) {
  * The tide's handwriting on the island. Everything the sea covers at high water is stained cold and
  * dark like wet stone; the shelf below the low-water mark grows darker still with weed. The first
  * row that stays dry carries a pale salt crust, so the high-water line reads as a ring around every
- * shore and around anything the player builds in the tide's reach.
+ * shore and around anything the player builds in the tide's reach. The line itself is not fixed: a
+ * king tide reaches a block higher, so the wet stain and the crust climb with it and the extra row
+ * that will go under reads on the shore before the water arrives.
  */
-const SALT_ROW = Math.floor(SEA.high);
+let tideReach = SEA.high;
+
+/** Move the stained line to `reach` (the high-water line of the tide in play); true when it moved. */
+export function setTideReach(reach) {
+  if (reach === tideReach) return false;
+  tideReach = reach;
+  return true;
+}
+
 function tideTint(x, y, z) {
   const t = tintAt(x, y, z);
   if (y + 1 <= SEA.low + 1) return [t * 0.76, t * 0.86, t * 0.92];
-  if (y + 1 <= SEA.high) return [t * 0.86, t * 0.92, t * 0.97];
-  if (y === SALT_ROW) return [t * 1.09, t * 1.07, t * 1.02];
+  if (y + 1 <= tideReach) return [t * 0.83, t * 0.89, t * 0.95];
+  if (y === Math.floor(tideReach)) return [t * 1.12, t * 1.09, t * 1.02];
   return [t, t, t];
 }
 

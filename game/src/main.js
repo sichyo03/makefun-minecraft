@@ -5,6 +5,7 @@
 // and sets window.__shotReady for a screenshot.
 import { BLOCKS, EBB, PLAYER, SEA, STEP } from './config.js';
 import { createAudio } from './audio.js';
+import { createCrabs } from './crabs.js';
 import { createDaylight } from './daylight.js';
 import { createEffects } from './effects.js';
 import { createGame, MODE_LOST, MODE_PAUSED, MODE_PLAY, MODE_TITLE, MODE_WON } from './game.js';
@@ -13,7 +14,7 @@ import { createInput } from './input.js';
 import { createPlayer } from './player.js';
 import { createScenery } from './scenery.js';
 import { createAtlas } from './textures.js';
-import { createTerrain } from './voxel-mesh.js';
+import { createTerrain, setTideReach } from './voxel-mesh.js';
 import { createWeather } from './weather.js';
 import { createWorld } from './world.js';
 import { stageShot } from './shots.js';
@@ -44,6 +45,7 @@ const atlas = createAtlas(THREE);
 const terrain = createTerrain(THREE, scene, world, atlas);
 const effects = createEffects(THREE, scene);
 const scenery = createScenery(THREE, scene, world);
+const crabs = createCrabs(THREE, scene, world, { seed });
 const hud = createHud();
 const input = createInput(canvas);
 const audio = createAudio();
@@ -58,6 +60,8 @@ scene.add(sunLight.target);
 
 // The sea's clock: the light keeps the tide's hours, so high water always arrives at dusk.
 const daylight = createDaylight(THREE, { scenery, sunLight, hemiLight, renderer });
+
+let crabSeen = false;
 
 const hooks = {
   mine(hit) {
@@ -125,8 +129,16 @@ const hooks = {
     effects.burst(hit.x, hit.y, hit.z, 0xffc247, 24, 5.2);
     audio.gem();
   },
-  splash() {
+  splash(power = 0.5) {
+    // A body breaking the surface: a foam ring and spray, more the harder it came down. The sea
+    // catches the fall, so this is the whole cost of a plunge — no damage, just noise.
     audio.splash();
+    effects.splash(player.pos.x, game.state.waterLevel + 0.12, player.pos.z, power);
+  },
+  swim() {
+    // A stroke through open water: a small foam wake at the surface and a quiet wet sound.
+    audio.swim();
+    effects.splash(player.pos.x, game.state.waterLevel + 0.1, player.pos.z, 0.22);
   },
   hurt() {
     audio.hurt();
@@ -149,6 +161,8 @@ const hooks = {
     effects.clear();
     weather?.clear();
     scenery.syncGems();
+    crabs.reset();
+    crabSeen = false;
   },
 };
 
@@ -281,18 +295,34 @@ function frame(now) {
 
   syncCamera(dt);
   daylight.update(game.state.waterLevel);
+  const tide = game.tideInfo();
+  // A king tide reaches one row higher: re-stain the island with the extra wet row before the water
+  // climbs into it, so the shore telegraphs the flood that goes further.
+  if (setTideReach(tide.high)) terrain.buildAll();
   terrain.update();
   effects.update(dt);
   weather?.update(dt, game.state.waterLevel, player.pos);
   scenery.update(dt, game.state.waterLevel, elapsed, player.pos);
-  hud.update(game.state, game.tideInfo(), player, world);
+  crabs.update(dt, game.state.waterLevel, tide.high);
+  if (!crabSeen && game.state.mode === MODE_PLAY && crabs.nearPlayer(player.pos)) {
+    crabSeen = true;
+    hud.toast('Shore crabs ride the ebb — they give ground when the flood comes.');
+  }
+  hud.update(game.state, tide, player, world);
   setWaterFog();
   audio.setTide(game.state.waterLevel, SEA.low, SEA.high);
   renderer.render(scene, camera);
 }
 
 function runShot(name) {
-  stageShot(name, { game, world, player, camera, hud, effects, scenery, terrain });
+  stageShot(name, { game, world, player, camera, hud, effects, scenery, crabs, terrain });
+  // The staged frame keeps its own water level and hour, but the tide's reach is read from its clock,
+  // so a scene staged at the king high water carries the higher stain and the king-tide forecast.
+  const shotTide = game.tideInfo();
+  game.state.tideReach = shotTide.high;
+  game.state.nextReach = shotTide.nextHigh;
+  game.state.king = shotTide.king;
+  setTideReach(shotTide.high);
   terrain.buildAll();
   scenery.syncGems();
   let painted = 0;
@@ -300,6 +330,7 @@ function runShot(name) {
     daylight.update(game.state.waterLevel);
     weather?.update(0.016, game.state.waterLevel, player.pos);
     scenery.update(0.016, game.state.waterLevel, 2, player.pos);
+    crabs.update(0.016, game.state.waterLevel, game.state.tideReach);
     hud.update(game.state, game.tideInfo(), player, world);
     setWaterFog();
     renderer.render(scene, camera);
@@ -310,7 +341,7 @@ function runShot(name) {
   requestAnimationFrame(paint);
 }
 
-window.__tideforge = { game, world, player, terrain, effects, scenery };
+window.__tideforge = { game, world, player, terrain, effects, scenery, crabs };
 
 if (shotName) {
   titleStarted = performance.now();

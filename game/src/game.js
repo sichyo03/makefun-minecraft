@@ -1,7 +1,7 @@
-// The rules of a Tideforge run: the tidal clock, the health a submerged player loses, mining and
+// The rules of a Tideforge run: the tidal clock, the breath a submerged player spends, mining and
 // placing through the voxel ray, the tide eating the shore, the twelve sunstones and the beacon
 // that ends the run — plus the ways it can end badly.
-import { AIR, BEACON, BEDROCK, BLOCKS, EBB, ERODE, GEMS, HOTBAR, PLAYER, SEA, START_INV, SUNSTONE, WRACK } from './config.js';
+import { AIR, BEACON, BEDROCK, BLOCKS, EBB, ERODE, GEMS, HOTBAR, PLAYER, SEA, START_INV, SUNSTONE, WATER, WRACK, isKingTide, tideHighOf } from './config.js';
 
 export const MODE_TITLE = 'title';
 export const MODE_PLAY = 'play';
@@ -15,8 +15,16 @@ export function createGame(world, player, hooks = {}) {
     time: 0,
     tideTime: 0,
     waterLevel: SEA.low,
+    // The line this tide climbs to (staining, the crabs' shore) and the line of the next high water
+    // (what the forecast warns about and what the risk count measures against).
+    tideReach: SEA.high,
+    nextReach: SEA.high,
+    king: false,
     gems: 0,
     health: PLAYER.maxHealth,
+    breath: WATER.breath,
+    breathWarned: false,
+    swimSeen: false,
     slot: 0,
     inv: { ...START_INV },
     mineTimer: 0,
@@ -53,13 +61,27 @@ export function createGame(world, player, hooks = {}) {
     for (const cell of world.state.bridge?.cells ?? []) bridgeCols.add(`${cell.x},${cell.z}`);
   }
 
-  /** The tide's height right now, where it is in its 40-second breath, and when it turns. */
+  /**
+   * The tide's height right now, where it is in its 40-second breath, and when it turns. Every
+   * fourth high water is a king tide: that cycle climbs a block over the salt line, so the forecast
+   * also carries which line the sea is climbing to and how many tides off the next king is.
+   */
   function tideInfo() {
+    const cycle = Math.floor(state.tideTime / SEA.period);
     const phase = (state.tideTime % SEA.period) / SEA.period;
-    const level = SEA.low + (SEA.high - SEA.low) * 0.5 * (1 - Math.cos(2 * Math.PI * phase));
+    const high = tideHighOf(cycle);
+    const king = high > SEA.high;
+    const level = SEA.low + (high - SEA.low) * 0.5 * (1 - Math.cos(2 * Math.PI * phase));
     const rising = phase < 0.5;
     const nextIn = rising ? (0.5 - phase) * SEA.period : (1 - phase) * SEA.period;
-    return { level, phase, rising, nextIn, nextLabel: rising ? 'HIGH' : 'LOW' };
+    // The next high water the sea will reach: this cycle's while it climbs, the next after slack.
+    const nextHighCycle = rising ? cycle : cycle + 1;
+    const nextHigh = tideHighOf(nextHighCycle);
+    const tidesToKing = (SEA.kingEvery - ((nextHighCycle + 1) % SEA.kingEvery)) % SEA.kingEvery;
+    return {
+      level, phase, rising, nextIn, nextLabel: rising ? 'HIGH' : 'LOW',
+      cycle, high, king, nextHigh, nextHighKing: nextHigh > SEA.high, tidesToKing,
+    };
   }
 
   function reset(mode = MODE_PLAY) {
@@ -69,8 +91,14 @@ export function createGame(world, player, hooks = {}) {
     state.time = 0;
     state.tideTime = 0;
     state.waterLevel = SEA.low;
+    state.tideReach = SEA.high;
+    state.nextReach = SEA.high;
+    state.king = false;
     state.gems = 0;
     state.health = PLAYER.maxHealth;
+    state.breath = WATER.breath;
+    state.breathWarned = false;
+    state.swimSeen = false;
     state.slot = 0;
     state.inv = { ...START_INV };
     state.mineTimer = 0;
@@ -102,14 +130,16 @@ export function createGame(world, player, hooks = {}) {
   }
 
   /**
-   * How many of the player's own stones stand where the high tide will reach them. Weirstone is the
-   * sea's own gift and cannot be eaten, so it never counts against the salt line.
+   * How many of the player's own stones stand where the next high tide will reach them — measured
+   * against the king line when a king tide is the next one due, so a stone that survives a normal
+   * flood but not the one after it is counted before the sea ever touches it. Weirstone is the
+   * sea's own gift and cannot be eaten, so it never counts against either line.
    */
   function refreshRisk() {
     let n = 0;
     for (const [key, id] of state.placed) {
       if (!BLOCKS[id]?.erodable) continue;
-      if (Number(key.split(',')[1]) + 1 <= SEA.high) n += 1;
+      if (Number(key.split(',')[1]) + 1 <= state.nextReach) n += 1;
     }
     state.atRisk = n;
     return n;
@@ -272,23 +302,32 @@ export function createGame(world, player, hooks = {}) {
     state.tideTime += dt;
     const tide = tideInfo();
     state.waterLevel = tide.level;
+    state.tideReach = tide.high;
+    state.nextReach = tide.nextHigh;
+    state.king = tide.king;
     if (tide.rising !== state.lastRising) {
       state.lastRising = tide.rising;
       if (tide.rising) {
-        // The ebb: the sea leaves its wrack behind on the shore it just gave up.
+        // The ebb: the sea leaves its wrack behind on the shore it just gave up. A king tide bared a
+        // block more of the shore on its way out, so that ebb strands its weirstone a block higher.
         const risk = refreshRisk();
+        const previous = tide.cycle - 1;
+        const lift = previous >= 0 && isKingTide(previous) ? 1 : 0;
         const count = WRACK.min + Math.floor(Math.random() * (WRACK.max - WRACK.min + 1));
-        const stranded = world.scatterWrack(count);
+        const stranded = world.scatterWrack(count, lift);
         hooks.wrack?.(stranded);
         const parts = [];
+        if (tide.king) parts.push('a KING TIDE is coming — one block over the salt line');
         if (stranded.length > 0) parts.push(`${stranded.length} weirstone stranded on the shore`);
-        if (risk > 0) parts.push(`${risk} of your stones below the salt line`);
+        if (risk > 0) parts.push(`${risk} of your stones below the ${tide.nextHighKing ? 'king line' : 'salt line'}`);
         toast(parts.length > 0 ? `Low water — ${parts.join('; ')}.` : 'Low water. The sea draws back.');
       } else {
         // The flood: whatever weirstone still lies on the sand is taken back by the sea.
         const lost = world.washWrack();
         hooks.wash?.(lost);
-        if (lost.length > 0) {
+        if (tide.king) {
+          toast(`KING TIDE — the sea stands a block over the salt line${lost.length > 0 ? ` and takes back ${lost.length} weirstone` : ''}.`);
+        } else if (lost.length > 0) {
           toast(`High water — the flood takes back ${lost.length} weirstone.`);
         } else {
           const risk = refreshRisk();
@@ -309,32 +348,44 @@ export function createGame(world, player, hooks = {}) {
     if (controls.slot >= 0 && controls.slot < HOTBAR.length) state.slot = controls.slot;
 
     player.update(dt, controls, world, state.waterLevel);
-    if (ps.splash) hooks.splash?.();
-
-    if (ps.impact > 0) {
-      state.health -= ps.impact;
-      hooks.hurt?.();
-      toast('That was a long way down.');
-    }
-
-    let drain = 0;
-    if (ps.headUnder) drain += 8;
-    if (ps.deep) drain += 9;
-    if (drain > 0) {
-      state.health -= drain * dt;
-      state.hurtCooldown -= dt;
-      if (state.hurtCooldown <= 0) {
-        state.hurtCooldown = 1.15;
-        hooks.hurt?.();
+    if (ps.splash) {
+      hooks.splash?.(ps.splashPower);
+      if (!state.swimSeen) {
+        state.swimSeen = true;
+        toast('The sea floats you — hold Space to kick for the surface.');
       }
-      if (ps.deep && !state.wasDeep) toast('Deep water — swim up or drown.');
+    }
+    if (ps.swim) hooks.swim?.();
+
+    // Water can be swum now: the sea lifts a body to the surface, so a splash costs nothing. Only a
+    // head kept under spends breath, and only a breath spent to nothing starts taking vigor — a
+    // diver has seconds to kick back up, not a single mouthful of water to lose the run.
+    if (ps.headUnder) {
+      state.breath = Math.max(0, state.breath - dt);
+      if (state.breath <= 0) {
+        state.health -= WATER.drown * dt;
+        state.hurtCooldown -= dt;
+        if (state.hurtCooldown <= 0) {
+          state.hurtCooldown = 1.1;
+          hooks.hurt?.();
+        }
+        if (!state.breathWarned) {
+          state.breathWarned = true;
+          toast('No breath left — kick for the surface!');
+        }
+      } else if (state.breath < WATER.breath * 0.4 && !state.breathWarned) {
+        state.breathWarned = true;
+        toast('Breath is running out — kick for the surface.');
+      }
     } else {
+      state.breath = Math.min(WATER.breath, state.breath + WATER.recover * dt);
+      if (state.breath > WATER.breath * 0.9) state.breathWarned = false;
       state.health = Math.min(PLAYER.maxHealth, state.health + 6 * dt);
     }
     state.wasDeep = ps.deep;
     if (state.health <= 0) {
       state.health = 0;
-      lose(ps.deep ? 'The deep took you. The sea keeps its own.' : 'You drowned beneath the tide.');
+      lose('You drowned beneath the tide. The sea keeps its own.');
       return;
     }
 

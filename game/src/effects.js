@@ -1,9 +1,10 @@
-// All the little visible moments: chips of stone thrown by a mining swing, and the ghost of a
-// block the tide is dissolving, shrinking and fading into the water.
+// All the little visible moments: chips of stone thrown by a mining swing, the ghost of a block the
+// tide is dissolving, and the ring of foam a body throws up when it breaks the surface.
 import { BLOCKS } from './config.js';
 
 const MAX_PARTICLES = 190;
 const MAX_GHOSTS = 26;
+const MAX_RINGS = 10;
 
 function colorToRgb(hex) {
   return [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
@@ -45,6 +46,21 @@ export function createEffects(THREE, scene) {
   }
   let ghostCursor = 0;
 
+  // Splash rings: flat foam circles that spread out over the sea and fade, so a body entering the
+  // water (or a swimmer's stroke) reads at a glance instead of only as a scatter of chips.
+  const ringGeometry = new THREE.RingGeometry(0.43, 0.64, 28);
+  ringGeometry.rotateX(-Math.PI / 2);
+  const rings = [];
+  for (let i = 0; i < MAX_RINGS; i += 1) {
+    const mat = new THREE.MeshBasicMaterial({ color: 0xdff6f8, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(ringGeometry, mat);
+    mesh.visible = false;
+    mesh.renderOrder = 5;
+    scene.add(mesh);
+    rings.push({ mesh, life: 0, max: 1, power: 0.5 });
+  }
+  let ringCursor = 0;
+
   /** Throw `count` coloured chips out of a block's centre. */
   function burst(x, y, z, color, count = 8, spread = 3.2) {
     const [r, g, b] = colorToRgb(color);
@@ -64,6 +80,23 @@ export function createEffects(THREE, scene) {
       life[at] = 0.35 + Math.random() * 0.45;
       maxLife[at] = life[at];
     }
+  }
+
+  /**
+   * Foam where the sea is broken: a ring spreading on the surface and a short throw of spray, sized
+   * by how hard the body came down (or how strong the stroke).
+   */
+  function splash(x, y, z, power = 0.5) {
+    const ring = rings[ringCursor];
+    ringCursor = (ringCursor + 1) % MAX_RINGS;
+    ring.mesh.position.set(x, y + 0.03, z);
+    ring.power = Math.max(0.15, Math.min(1, power));
+    ring.mesh.scale.setScalar(0.5 + ring.power * 0.5);
+    ring.mesh.material.opacity = 0.52;
+    ring.mesh.visible = true;
+    ring.life = 0.65 + ring.power * 0.55;
+    ring.max = ring.life;
+    burst(x, y + 0.12, z, 0xdff6f8, Math.round(7 + ring.power * 15), 2.2 + ring.power * 2.4);
   }
 
   /** A block's dissolving ghost: water-bright, shrinking away. */
@@ -115,6 +148,18 @@ export function createEffects(THREE, scene) {
       ghost.mesh.rotation.x += ghost.spin * dt;
       ghost.mesh.rotation.z += ghost.spin * 0.7 * dt;
     }
+
+    for (const ring of rings) {
+      if (ring.life <= 0) continue;
+      ring.life -= dt;
+      if (ring.life <= 0) {
+        ring.mesh.visible = false;
+        continue;
+      }
+      const t = Math.max(0, ring.life / ring.max);
+      ring.mesh.scale.setScalar(0.5 + ring.power * 0.5 + (1 - t) * (1.5 + ring.power * 1.7));
+      ring.mesh.material.opacity = 0.52 * t;
+    }
   }
 
   /** Hide everything (a fresh island or a staged screenshot). */
@@ -128,7 +173,11 @@ export function createEffects(THREE, scene) {
       ghost.life = 0;
       ghost.mesh.visible = false;
     }
+    for (const ring of rings) {
+      ring.life = 0;
+      ring.mesh.visible = false;
+    }
   }
 
-  return { burst, dissolve, update, clear };
+  return { burst, dissolve, splash, update, clear };
 }

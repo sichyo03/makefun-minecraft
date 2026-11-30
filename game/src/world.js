@@ -453,13 +453,14 @@ export function createWorld(seed) {
 
   /**
    * The ebb's wrack: walk the shallow shelf the sea has just drawn back from, and strand a handful of
-   * weirstone on the wet sand — always within sight of the water that left it. Returns the cells set
-   * down, so the caller can throw salt spray over each one.
+   * weirstone on the wet sand — always within sight of the water that left it. A king tide bared one
+   * block more of the shore on its way out, so an ebb that follows one strands its wrack a block
+   * higher (`lift`). Returns the cells set down, so the caller can throw salt spray over each one.
    */
-  function scatterWrack(count = WRACK.nodes) {
+  function scatterWrack(count = WRACK.nodes, lift = 0) {
     const stranded = [];
-    const lowest = SEA.low - 1;
-    const ceiling = SEA.low + WRACK.band;
+    const lowest = SEA.low - 1 + lift;
+    const ceiling = SEA.low + WRACK.band + lift;
     for (let tries = 0; tries < 700 && stranded.length < count; tries += 1) {
       const x = 2 + Math.floor(Math.random() * (sx - 4));
       const z = 2 + Math.floor(Math.random() * (sz - 4));

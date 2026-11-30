@@ -1,7 +1,7 @@
 // The staged frames behind ?shot=start|play|build|end. Each one resets the shores, then builds the
 // exact scene with the real world, rules and renderer: a title vista of both islands, a broken
 // crossing the high tide is eating, a tower above the salt line, and the beacon's win screen.
-import { AIR, BEACON, EBB, GEMS, SEA, STONE, WOOD } from './config.js';
+import { AIR, BEACON, EBB, GEMS, SEA, STONE, WATER, WOOD } from './config.js';
 import { MODE_PLAY, MODE_TITLE, MODE_WON } from './game.js';
 
 function box(world, x0, y0, z0, x1, y1, z1, id) {
@@ -20,7 +20,7 @@ function standOn(world, player, x, z, feet) {
 
 
 export function stageShot(name, ctx) {
-  const { game, world, player, camera, hud, effects, scenery } = ctx;
+  const { game, world, player, camera, hud, effects, scenery, crabs } = ctx;
   game.reset();
   effects.clear();
   const state = game.state;
@@ -46,8 +46,12 @@ export function stageShot(name, ctx) {
   }
 
   if (name === 'play') {
-    // The Saltspan at the top of the tide: the camp's causeway running out across the channel,
-    // awash to the rails, two planks already eaten. Shot low and side-on from over the water.
+    // The Saltspan under a KING tide, seen from the water beside it: the camp's causeway running out
+    // across the channel, awash to the rails, two planks already eaten — and a swimmer afloat at the
+    // surface, breath bar showing, spray off the stroke. This is the fourth high water, so the sea
+    // stands a block over the salt line: the shore wears its wet stain and salt crust a row higher,
+    // and a stone step raised to the old line is going under with foam while the forecast names the
+    // king tide. The crossing is a choice, not a wall: swim it, or walk it at low water.
     const bridge = world.state.bridge;
     const first = bridge.cells[0];
     const last = bridge.cells[bridge.cells.length - 1];
@@ -56,28 +60,66 @@ export function stageShot(name, ctx) {
     const len = Math.hypot(ux, uz) || 1;
     ux /= len;
     uz /= len;
+    const px = -uz;
+    const pz = ux;
     const mid = bridge.mid;
-    const camX = mid.x + 0.5 - uz * 15 - ux * 2;
-    const camZ = mid.z + 0.5 + ux * 15 - uz * 2;
 
     state.mode = MODE_PLAY;
-    state.tideTime = 15.2;
-    state.waterLevel = SEA.low + (SEA.high - SEA.low) * 0.5 * (1 - Math.cos((2 * Math.PI * 15.2) / SEA.period));
+    // The king tide's own clock: the last high water of the fourth breath, one block over the line.
+    state.tideTime = SEA.period * (SEA.kingEvery - 1) + 19.3;
+    const kingTide = game.tideInfo();
+    state.waterLevel = kingTide.level;
+    state.tideReach = kingTide.high;
+    state.nextReach = kingTide.nextHigh;
+    state.king = kingTide.king;
     world.washWrack();
     state.gems = 3;
     state.health = 74;
+    state.breath = WATER.breath * 0.72;
     state.slot = 2;
     state.inv = { 3: 34, 4: 18, 5: 12, 6: 14, 2: 20, 1: 9 };
 
-    const stand = bridge.cells[Math.max(0, (bridge.gaps[0] ?? 3) - 3)] ?? mid;
-    standOn(world, player, stand.x, stand.z, world.topSolid(stand.x, stand.z) + 1);
+    // A swimmer treads the water off the span's shoulder: the side-on vantage is kept, but there
+    // is a foam ring and a stroke's spray where they are afloat, and the HUD breath bar is up —
+    // the crossing is open to a swimmer now, not only a dry causeway.
+    const swimX = mid.x + 0.5 + px * 4.5 - ux * 2;
+    const swimZ = mid.z + 0.5 + pz * 4.5 - uz * 2;
+    player.pos.set(swimX, state.waterLevel - WATER.floatDepth, swimZ);
+    player.vel.set(0, 0, 0);
+    player.state.inWater = true;
+    player.state.headUnder = false;
+    player.state.deep = false;
+    player.state.onGround = false;
+
     camera.fov = 58;
-    camera.position.set(camX, SEA.high + 3.1, camZ);
-    camera.lookAt(mid.x + 0.5, bridge.deck + 0.6, mid.z + 0.5);
+    camera.position.set(mid.x + 0.5 - uz * 15 - ux * 2, SEA.king + 2.6, mid.z + 0.5 + ux * 15 - uz * 2);
+    camera.lookAt(mid.x + 0.5, bridge.deck + 0.4, mid.z + 0.5);
     camera.updateProjectionMatrix();
     player.state.yaw = camera.rotation.y;
     player.state.pitch = camera.rotation.x;
-    hud.toast('High tide is over the Saltspan.');
+
+    // A weirstone pier with a stone step on top, raised to the old salt line: dry at every ordinary
+    // high water, and standing right at the surface now that the king tide climbs a block higher.
+    // Two of its top stones are already coming apart in the wash.
+    const kx = Math.round(mid.x + px * 6 - ux * 2);
+    const kz = Math.round(mid.z + pz * 6 - uz * 2);
+    const bed = world.topSolid(kx, kz);
+    box(world, kx - 1, bed + 1, kz - 1, kx + 1, SEA.king - 2, kz + 1, EBB);
+    box(world, kx - 1, SEA.king - 1, kz - 1, kx + 1, SEA.king - 1, kz + 1, STONE);
+    for (const [ex, ez] of [[kx, kz + 1], [kx + 1, kz - 1]]) {
+      world.set(ex, SEA.king - 1, ez, AIR);
+      effects.dissolve(ex, SEA.king - 1, ez, STONE);
+      effects.burst(ex + 0.5, state.waterLevel + 0.12, ez + 0.5, 0xdceee7, 10, 2.6);
+    }
+    for (let z = kz - 1; z <= kz + 1; z += 1) {
+      for (let x = kx - 1; x <= kx + 1; x += 1) {
+        if (world.get(x, SEA.king - 1, z) === STONE) state.placed.set(`${x},${SEA.king - 1},${z}`, STONE);
+      }
+    }
+    state.workEaten = 2;
+    game.refreshRisk();
+
+    hud.toast('King tide — the sea is a block over the salt line.');
     scenery.update(0.016, state.waterLevel, 4, player.pos);
     for (const i of bridge.gaps) {
       const cell = bridge.cells[i];
@@ -85,7 +127,10 @@ export function stageShot(name, ctx) {
       effects.dissolve(cell.x, bridge.deck, cell.z, STONE);
       effects.burst(cell.x + 0.5, state.waterLevel + 0.15, cell.z + 0.5, 0x9fe6ef, 12, 2.8);
     }
-    effects.update(0.22);
+    // The swimmer's ring, and the last stroke's foam trailing back toward the camera.
+    effects.splash(swimX, state.waterLevel + 0.1, swimZ, 0.85);
+    effects.splash(swimX + px * 1.9, state.waterLevel + 0.08, swimZ + pz * 1.9, 0.4);
+    effects.update(0.3);
     return;
   }
 
@@ -147,6 +192,25 @@ export function stageShot(name, ctx) {
       world.set(x, y, z, EBB);
       world.state.wrack.push({ x, y, z, taken: false });
     }
+    // Three shore crabs on the wet sand beside the pier, where the ebb has just bared it.
+    const sideX = -uz;
+    const sideZ = ux;
+    const crabSpots = [];
+    for (const off of [-8, 6, -11, 10, 4, -4, -6, 8, -9, 11]) {
+      for (let step = -9; step <= 9; step += 1) {
+        const x = Math.round(beach.x + sideX * off + ux * step);
+        const z = Math.round(beach.z + sideZ * off + uz * step);
+        const top = world.topSolid(x, z);
+        const y = top + 1;
+        if (y < SEA.low + 0.3 || y > SEA.low + 2.0) continue;
+        if (world.get(x, y, z) !== AIR) continue;
+        if (crabSpots.some((s) => Math.hypot(s.x - x, s.z - z) < 2.4)) continue;
+        crabSpots.push({ x, z });
+        break;
+      }
+      if (crabSpots.length >= 3) break;
+    }
+    crabs.stage(crabSpots);
     state.workEaten = 3;
     game.refreshRisk();
 

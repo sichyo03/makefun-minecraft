@@ -7,14 +7,29 @@ export const STEP = 1 / 60;
 /** The voxel grid, in cells: two shores sit inside it with open water all around them. */
 export const WORLD = { sx: 72, sy: 48, sz: 72, chunk: 16 };
 
-/** The tide: the sea climbs from low to high and back every `period` seconds. */
-export const SEA = { low: 10, high: 15, period: 40 };
+/**
+ * The tide: the sea climbs from low to high and back every `period` seconds. `warn` is how many
+ * seconds before high water the HUD raises its flood warning, so a crossing or a build can be
+ * called off in time. Every `kingEvery`th high water is a king tide: it climbs one block higher
+ * than the salt line (`king`), and raises its warning `kingWarn` seconds out instead of `warn`.
+ */
+export const SEA = { low: 10, high: 15, king: 16, kingEvery: 4, period: 40, warn: 8, kingWarn: 15 };
+
+/** The high-water line of the tide whose high water falls at the end of `cycle` (0-based). */
+export function tideHighOf(cycle) {
+  return (cycle + 1) % SEA.kingEvery === 0 ? SEA.king : SEA.high;
+}
+
+/** True when the high water ending `cycle` is a king tide. */
+export function isKingTide(cycle) {
+  return tideHighOf(cycle) > SEA.high;
+}
 
 /** How many sunstones a seed hides: six on each shore, the ladder's twelve. */
 export const GEMS = 12;
 
 /** The part of the shore the tide can eat, and how fast it chews. */
-export const ERODE = { min: SEA.low - 1, max: SEA.high + 0.6, interval: 0.62, perTick: 4, attempts: 110 };
+export const ERODE = { min: SEA.low - 1, max: SEA.king + 0.6, interval: 0.62, perTick: 4, attempts: 110 };
 
 /**
  * The ebb's wrack: at every low water the sea strands a handful of weirstone along the shore — the
@@ -33,6 +48,22 @@ export const PLAYER = {
   gravity: 26,
   reach: 6.4,
   maxHealth: 100,
+};
+
+/**
+ * The sea as a place to be, not only a hazard: how far a body floats with its face clear of the
+ * surface, how hard the water lifts a swimmer who goes under, how fast they swim, and how long a
+ * breath lasts before the deep starts taking vigor.
+ */
+export const WATER = {
+  floatDepth: 1.42, // feet sit this far below the surface when the sea holds the body up
+  drift: 3.4, // how firmly buoyancy brings the body back to its float line
+  rise: 2.6, // the fastest the sea lifts a swimmer, in blocks a second
+  kick: 1.6, // extra rise a held jump (Space) adds, enough to catch a shore block
+  swimSpeed: 0.56, // a swimmer moves at this share of walking speed
+  breath: 9, // seconds of full submersion before the breath is gone
+  drown: 18, // vigor a second lost once the breath is gone
+  recover: 34, // breath a second regained with the face in the air
 };
 
 export const AIR = 0;

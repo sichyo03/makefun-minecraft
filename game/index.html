@@ -40,15 +40,40 @@
   .pip { width: 10px; height: 6px; border-radius: 2px; background: rgba(210, 238, 236, 0.16); border: 1px solid rgba(210,238,236,0.2); transform: skewX(-16deg); }
   .pip.on { background: linear-gradient(90deg, #ffca63, #ff9f3a); box-shadow: 0 0 8px rgba(255, 180, 70, 0.7); border-color: #ffd88e; }
 
-  .tide-panel { width: 268px; text-align: center; }
+  .tide-panel { width: 322px; text-align: center; transition: border-color 0.25s, box-shadow 0.25s; }
   .tide-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
   #tide-state { font-size: 10px; letter-spacing: 0.16em; font-weight: 800; color: var(--sea); }
   #tide-level { font-size: 15px; font-weight: 800; color: #d9f6f4; }
   #tide-arrow { color: var(--sea); font-size: 11px; }
-  .tide-track { position: relative; height: 8px; margin: 7px 0 5px; border-radius: 4px; background: rgba(150, 220, 226, 0.14); overflow: hidden; }
-  #tide-fill { height: 100%; width: 30%; border-radius: 4px; background: linear-gradient(90deg, #2c8ea2, #7ad8dd); transition: width 0.25s linear; }
-  #tide-fill.high { background: linear-gradient(90deg, #d98f37, #ffcf7a); }
-  #tide-next { font-size: 11px; letter-spacing: 0.1em; color: rgba(224, 246, 243, 0.8); }
+
+  /* The forecast: one 40-second breath of the sea, low at either end and high in the middle, with a
+     marker riding the cycle so the next turn is readable before the water moves. */
+  .tide-gauge { margin: 9px 3px 2px; }
+  .tide-gauge-track { position: relative; height: 10px; border-radius: 5px; border: 1px solid rgba(158, 226, 232, 0.24); background: linear-gradient(90deg, rgba(74, 174, 190, 0.3), rgba(150, 228, 232, 0.16) 48%, rgba(226, 164, 88, 0.28)); }
+  .tide-gauge-mark { position: absolute; left: 50%; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 1px; background: rgba(255, 207, 122, 0.8); box-shadow: 0 0 7px rgba(255, 190, 90, 0.45); }
+  .tide-gauge-marker { position: absolute; left: 30%; top: 50%; width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; border-radius: 50%; background: #eafcfb; border: 2px solid #2c8ea2; box-shadow: 0 0 9px rgba(150, 240, 245, 0.75); transition: left 0.14s linear, background 0.25s, border-color 0.25s; }
+  .tide-gauge-labels { display: flex; justify-content: space-between; margin-top: 4px; font-size: 8px; letter-spacing: 0.15em; font-weight: 700; color: rgba(200, 232, 230, 0.55); }
+  .tide-gauge-labels .mid { color: #ffcf7a; }
+  #tide-next { display: flex; align-items: baseline; justify-content: center; gap: 6px; margin-top: 5px; font-size: 10px; letter-spacing: 0.13em; font-weight: 700; color: rgba(224, 246, 243, 0.82); }
+  #tide-count { font-size: 18px; font-weight: 800; letter-spacing: 0.03em; line-height: 1; color: #d9f6f4; }
+  #tide-warning { display: none; margin-top: 6px; padding: 4px 5px 3px; border-radius: 5px; border: 1px solid rgba(255, 178, 90, 0.62); background: rgba(112, 46, 12, 0.6); font-size: 8.5px; line-height: 1.35; letter-spacing: 0.08em; font-weight: 800; color: #ffd39a; text-shadow: 0 0 9px rgba(255, 150, 60, 0.65); animation: flood-pulse 1.1s ease-in-out infinite; }
+  #tide-warning.on { display: block; }
+
+  /* The king tide: every fourth high water climbs a block over the salt line. The chip counts the
+     high waters off while it is far, and turns red with the warning once its own flood is climbing. */
+  #tide-king { display: inline-block; margin-top: 6px; padding: 2px 8px 1px; border-radius: 4px; border: 1px solid rgba(158, 226, 232, 0.3); background: rgba(10, 40, 50, 0.55); font-size: 8px; letter-spacing: 0.16em; font-weight: 800; color: rgba(198, 232, 232, 0.78); white-space: nowrap; }
+  #tide-king.soon { border-color: rgba(255, 196, 120, 0.55); color: #ffd39a; }
+  #tide-king.on { border-color: rgba(255, 122, 92, 0.92); background: rgba(138, 30, 22, 0.78); color: #ffded3; text-shadow: 0 0 11px rgba(255, 110, 70, 0.8); animation: flood-pulse 0.8s ease-in-out infinite; }
+  .tide-panel.king { border-color: rgba(255, 120, 84, 0.9); box-shadow: 0 0 0 1px rgba(255, 120, 84, 0.5), 0 10px 34px rgba(182, 42, 30, 0.44); }
+  .tide-panel.king .tide-gauge-track { background: linear-gradient(90deg, rgba(74, 174, 190, 0.26), rgba(255, 96, 72, 0.5) 50%, rgba(232, 70, 58, 0.56)); }
+  .tide-panel.king .tide-gauge-marker { background: #ffe6dc; border-color: #ff8a62; box-shadow: 0 0 12px rgba(255, 120, 80, 0.95); }
+  .tide-panel.king #tide-warning { border-color: rgba(255, 128, 96, 0.86); background: rgba(134, 28, 20, 0.74); color: #ffdfd2; }
+  .tide-panel.flood { border-color: rgba(255, 176, 90, 0.8); box-shadow: 0 0 0 1px rgba(255, 176, 90, 0.4), 0 10px 30px rgba(206, 112, 40, 0.34); }
+  .tide-panel.flood #tide-state, .tide-panel.flood #tide-arrow { color: #ffc077; }
+  .tide-panel.flood #tide-count { color: #ffc077; text-shadow: 0 0 11px rgba(255, 150, 70, 0.6); }
+  .tide-panel.flood .tide-gauge-track { background: linear-gradient(90deg, rgba(74, 174, 190, 0.28), rgba(255, 170, 82, 0.44) 50%, rgba(240, 132, 62, 0.5)); }
+  .tide-panel.flood .tide-gauge-marker { background: #ffe2ae; border-color: #e8a447; box-shadow: 0 0 11px rgba(255, 168, 70, 0.9); }
+  @keyframes flood-pulse { 0%, 100% { opacity: 0.7; } 50% { opacity: 1; } }
   #sea-clock { margin-top: 4px; font-size: 9px; letter-spacing: 0.16em; color: rgba(200, 232, 230, 0.62); }
   #sea-clock.dusk { color: #ffb887; text-shadow: 0 0 10px rgba(255, 150, 80, 0.45); }
   #tide-risk { margin-top: 5px; padding-top: 4px; border-top: 1px solid rgba(158, 226, 232, 0.14); font-size: 9px; letter-spacing: 0.1em; color: rgba(200, 234, 230, 0.55); white-space: nowrap; }
@@ -60,8 +85,28 @@
   #health-num { font-size: 16px; font-weight: 800; color: #bff0c8; }
   .health-track { height: 9px; border-radius: 5px; background: rgba(210, 238, 236, 0.15); overflow: hidden; }
   #health-fill { height: 100%; width: 100%; background: #5fc46f; border-radius: 5px; transition: width 0.2s linear, background 0.2s linear; }
+  #breath-row { margin-top: 7px; padding-top: 5px; border-top: 1px solid rgba(158, 226, 232, 0.16); }
+  .breath-head { margin-bottom: 3px; }
+  #breath-num { font-size: 11px; font-weight: 800; color: #bfe9f5; }
+  .breath-track { height: 5px; background: rgba(180, 232, 240, 0.15); }
+  #breath-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #4fb6c4, #9fe6ef); border-radius: 4px; transition: width 0.12s linear, background 0.2s linear; }
+  #breath-row.low #breath-fill { background: #ff9f5a; }
+  #breath-row.low #breath-num { color: #ffb073; }
 
-  #objective { position: absolute; top: 162px; left: 50%; transform: translateX(-50%); font-size: 11px; letter-spacing: 0.2em; color: rgba(226, 246, 243, 0.78); text-shadow: 0 2px 8px rgba(0,0,0,0.6); white-space: nowrap; }
+  /* ------------------------------------------------ sunstone compass */
+  #compass { position: absolute; left: 16px; top: 112px; width: 98px; padding: 8px 8px 7px; text-align: center; }
+  .compass-dial { position: relative; width: 68px; height: 68px; margin: 6px auto 0; border-radius: 50%; background: radial-gradient(circle at 50% 40%, rgba(22, 50, 60, 0.94), rgba(4, 14, 20, 0.95)); border: 1px solid rgba(158, 226, 232, 0.26); box-shadow: inset 0 0 14px rgba(0,0,0,0.55), 0 0 14px rgba(70, 170, 185, 0.12); }
+  .compass-dial::before { content: ""; position: absolute; inset: 5px; border-radius: 50%; border: 1px dashed rgba(158, 226, 232, 0.3); }
+  .compass-dial::after { content: ""; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: #ffd88e; box-shadow: 0 0 7px rgba(255, 190, 90, 0.85); }
+  .compass-notch { position: absolute; left: 50%; top: 0; width: 2px; height: 6px; margin-left: -1px; border-radius: 1px; background: rgba(214, 244, 242, 0.62); }
+  #compass-needle { position: absolute; left: 50%; top: 50%; width: 10px; height: 26px; margin: -26px 0 0 -5px; transform-origin: 50% 100%; transition: transform 0.1s linear; }
+  #compass-needle::before { content: ""; position: absolute; left: 1px; top: 0; width: 8px; height: 19px; clip-path: polygon(50% 0, 100% 100%, 0 100%); background: linear-gradient(180deg, #fff0c4, #ffc247 58%, #e2942f); filter: drop-shadow(0 0 5px rgba(255, 190, 90, 0.8)); }
+  #compass-needle::after { content: ""; position: absolute; left: 3px; bottom: 0; width: 4px; height: 8px; clip-path: polygon(0 0, 100% 0, 50% 100%); background: rgba(210, 238, 236, 0.42); }
+  #compass-dist { margin-top: 5px; font-size: 15px; font-weight: 800; line-height: 1; color: var(--amber); text-shadow: 0 0 10px rgba(255, 190, 90, 0.45); }
+  #compass-where { margin-top: 3px; font-size: 8px; letter-spacing: 0.12em; font-weight: 700; color: rgba(212, 240, 238, 0.7); white-space: nowrap; }
+  #compass.found #compass-dist { color: #9fe6ef; }
+
+  #objective { position: absolute; top: 202px; left: 50%; transform: translateX(-50%); font-size: 11px; letter-spacing: 0.2em; color: rgba(226, 246, 243, 0.78); text-shadow: 0 2px 8px rgba(0,0,0,0.6); white-space: nowrap; }
   #objective.ready { color: var(--amber); text-shadow: 0 0 14px rgba(255, 190, 90, 0.55); }
 
   #crosshair { position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; transform: translate(-50%, -50%); }
@@ -125,10 +170,18 @@
       <div class="gem-line"><span class="gem-star">✦</span><span id="gems">0</span><span class="muted">/ 12</span></div>
       <div id="gem-pips"></div>
     </div>
-    <div class="panel tide-panel">
-      <div class="tide-head"><span class="lbl">TIDE</span><span id="tide-state">RISING</span><span id="tide-level">10.0 m</span></div>
-      <div class="tide-track"><div id="tide-fill"></div></div>
-      <div id="tide-next"><span id="tide-arrow">▲</span> HIGH TIDE IN 20 s</div>
+    <div class="panel tide-panel" id="tide-panel">
+      <div class="tide-head"><span class="lbl">TIDE FORECAST</span><span id="tide-state">RISING</span><span id="tide-level">10.0 m</span></div>
+      <div class="tide-gauge">
+        <div class="tide-gauge-track">
+          <span class="tide-gauge-mark"></span>
+          <span class="tide-gauge-marker" id="tide-marker"></span>
+        </div>
+        <div class="tide-gauge-labels"><span>LOW</span><span class="mid">HIGH</span><span>LOW</span></div>
+      </div>
+      <div id="tide-king">KING IN 3 HIGHS</div>
+      <div id="tide-next"><span id="tide-arrow">▲</span><span id="tide-next-label">HIGH WATER</span><span id="tide-count">IN 20 s</span></div>
+      <div id="tide-warning">⚠ HIGH WATER — GET ABOVE THE SALT LINE</div>
       <div id="sea-clock">SEA CLOCK · DAWN</div>
       <div id="tide-risk">SALT LINE 15.0 m · ALL CLEAR</div>
       <div id="tide-wrack" class="hidden">EBB WRACK · 8 WEIRSTONE ASHORE</div>
@@ -136,7 +189,21 @@
     <div class="panel health-panel">
       <div class="health-head"><span class="lbl">VIGOR</span><span id="health-num">100</span></div>
       <div class="health-track"><div id="health-fill"></div></div>
+      <div id="breath-row" class="hidden">
+        <div class="health-head breath-head"><span class="lbl">BREATH</span><span id="breath-num">9s</span></div>
+        <div class="health-track breath-track"><div id="breath-fill"></div></div>
+      </div>
     </div>
+  </div>
+
+  <div class="panel" id="compass">
+    <div class="lbl">COMPASS</div>
+    <div class="compass-dial">
+      <span class="compass-notch"></span>
+      <div id="compass-needle"></div>
+    </div>
+    <div id="compass-dist">—</div>
+    <div id="compass-where">NEAREST SUNSTONE</div>
   </div>
 
   <div id="objective">SUNSTONES 0 / 12 · SEARCH BOTH SHORES</div>
@@ -155,7 +222,7 @@
     <div class="howto">
       <div>
         <h3>WALK &amp; LOOK</h3>
-        <p><b>WASD</b> move · <b>Mouse</b> look · <b>Space</b> jump / swim<br><b>Shift</b> sprint · <b>Esc</b> pause</p>
+        <p><b>WASD</b> move · <b>Mouse</b> look · <b>Space</b> jump / kick up<br><b>Shift</b> sprint · <b>Esc</b> pause</p>
       </div>
       <div>
         <h3>SHAPE THE ISLAND</h3>
@@ -163,11 +230,11 @@
       </div>
       <div>
         <h3>THE TIDE</h3>
-        <p>Every <b>40 seconds</b> the sea climbs and falls, and the light keeps its hours: low water is <b>dawn</b>, high water <b>dusk</b>. It eats stone below the salt line — even the old <b>Saltspan</b> crossing — and a thin rim it undercuts <b>slides into the sea</b>, so <b>build high</b>. At low water it also leaves <b>weirstone</b> on the shore: the one block the tide cannot eat. Carry it off before the flood, or lose it.</p>
+        <p>Every <b>40 seconds</b> the sea climbs and falls, and the light keeps its hours: low water is <b>dawn</b>, high water <b>dusk</b>. The <b>tide forecast</b> above shows the whole cycle — a marker on the gauge, whether the sea is <b>rising or falling</b>, a countdown to the next turn, and a <b>flood warning</b> in the last seconds before high water. It eats stone below the salt line — even the old <b>Saltspan</b> crossing — and a thin rim it undercuts <b>slides into the sea</b>, so <b>build high</b>. Every fourth flood is a <b>king tide</b>: it climbs a whole block over the salt line, stains that row wet stone, and the forecast names it early — so a stone that survives one tide may still go under the next. At low water it also leaves <b>weirstone</b> on the shore: the one block the tide cannot eat. Carry it off before the flood, or lose it.</p>
       </div>
       <div>
         <h3>THE GOAL</h3>
-        <p>Dig out <b>12 sunstones</b> across both shores — the <b>drift camp</b> hides six, four of them crated on its salvage — then light the <b>beacon</b>. Deep water drowns you.</p>
+        <p>Dig out <b>12 sunstones</b> across both shores — the <b>drift camp</b> hides six, four crated on its salvage. The <b>compass</b> needle points at the nearest one left in the rock. Then light the <b>beacon</b>. The sea <b>floats you</b>: wade in, swim it, and hold <b>Space</b> to kick up onto the bank. Keep your head above water — a breath held under lasts only seconds.</p>
       </div>
     </div>
     <button id="start-button" class="btn">ENTER THE TIDE</button>

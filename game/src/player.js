@@ -1,6 +1,6 @@
-// The first-person body: walking, swimming, gravity and voxel collision, mouse look with a little
-// head-bob, the camera it drives, and the short voxel ray its mining and placing reach along.
-import { PLAYER, SEA, WORLD } from './config.js';
+// The first-person body: walking, buoyant swimming, gravity and voxel collision, mouse look with a
+// little head-bob, the camera it drives, and the short voxel ray its mining and placing reach along.
+import { PLAYER, SEA, WATER, WORLD } from './config.js';
 import { raycastVoxel } from './world.js';
 
 export function createPlayer(THREE) {
@@ -16,8 +16,11 @@ export function createPlayer(THREE) {
     headUnder: false,
     deep: false,
     bob: 0,
-    impact: 0,
     splash: false,
+    splashPower: 0,
+    splashCooldown: 0,
+    swim: false,
+    stroke: 0,
   };
 
   function blocked(world, x, y, z) {
@@ -39,7 +42,7 @@ export function createPlayer(THREE) {
     return false;
   }
 
-  function moveAxis(world, axis, amount) {
+  function moveAxis(world, axis, amount, stepUp = 1.02) {
     if (amount === 0) return;
     const steps = Math.max(1, Math.ceil(Math.abs(amount) / 0.14));
     const step = amount / steps;
@@ -56,9 +59,10 @@ export function createPlayer(THREE) {
         vel.y = 0;
         return;
       }
-      // A one-block ledge is stepped onto rather than stopping the walk.
-      if ((p.onGround || p.inWater) && !blocked(world, nx, pos.y + 1.02, nz) && !blocked(world, pos.x, pos.y + 1.02, pos.z)) {
-        pos.y += 1.02;
+      // A one-block ledge is stepped onto rather than stopping the walk — and a swimmer kicking at
+      // a bank climbs a taller shelf, so a jump out of the water catches the shore it is pushed at.
+      if ((p.onGround || p.inWater) && !blocked(world, nx, pos.y + stepUp, nz) && !blocked(world, pos.x, pos.y + stepUp, pos.z)) {
+        pos.y += stepUp;
         pos[axis] += step;
         continue;
       }
@@ -70,7 +74,9 @@ export function createPlayer(THREE) {
   /** One physics step. `controls` is { forward, right, jump, sprint }. */
   function update(dt, controls, world, waterLevel) {
     p.splash = false;
-    p.impact = 0;
+    p.splashPower = 0;
+    p.swim = false;
+    p.splashCooldown = Math.max(0, p.splashCooldown - dt);
     const wasInWater = p.inWater;
     const forward = controls.forward || 0;
     const right = controls.right || 0;
@@ -91,16 +97,20 @@ export function createPlayer(THREE) {
     p.headUnder = pos.y + PLAYER.eye < waterLevel - 0.04;
     p.deep = waterLevel - pos.y > 3.0;
 
-    const speed = PLAYER.speed * (p.inWater ? 0.55 : 1) * (controls.sprint && !p.inWater ? PLAYER.sprint / PLAYER.speed : 1);
+    const speed = PLAYER.speed * (p.inWater ? WATER.swimSpeed : 1) * (controls.sprint && !p.inWater ? PLAYER.sprint / PLAYER.speed : 1);
     const accel = Math.min(1, (p.onGround || p.inWater ? 14 : 4.5) * dt);
     vel.x += (wishX * speed - vel.x) * accel;
     vel.z += (wishZ * speed - vel.z) * accel;
 
     if (p.inWater) {
-      vel.y -= PLAYER.gravity * 0.12 * dt;
-      if (controls.jump) vel.y = Math.min(vel.y + 30 * dt, 3.5);
-      vel.y = Math.max(vel.y, -5.5);
-      vel.y *= Math.pow(0.3, dt);
+      // Buoyancy: the sea lifts a body until its face clears the water and holds it there. The
+      // deeper the body is carried down, the more firmly the water brings it back, but the rise is
+      // slow and heavy. A held jump kicks upward, which is how a swimmer climbs out onto a bank.
+      const floatY = waterLevel - WATER.floatDepth;
+      const rise = Math.max(-WATER.rise, Math.min(WATER.rise, (floatY - pos.y) * WATER.drift));
+      const target = controls.jump ? WATER.rise + WATER.kick : rise;
+      vel.y += (target - vel.y) * Math.min(1, (controls.jump ? 6 : 9) * dt);
+      vel.y = Math.max(-WATER.rise, Math.min(vel.y, WATER.rise + WATER.kick + 0.6));
     } else {
       vel.y -= PLAYER.gravity * dt;
       if (controls.jump && p.onGround) {
@@ -110,20 +120,24 @@ export function createPlayer(THREE) {
     }
     vel.y = Math.max(vel.y, -34);
     const fallSpeed = vel.y;
+    const stepUp = p.inWater && controls.jump ? 1.58 : 1.02;
 
     p.onGround = false;
     moveAxis(world, 'y', vel.y * dt);
-    moveAxis(world, 'x', vel.x * dt);
-    moveAxis(world, 'z', vel.z * dt);
+    moveAxis(world, 'x', vel.x * dt, stepUp);
+    moveAxis(world, 'z', vel.z * dt, stepUp);
 
     const r = PLAYER.radius;
     pos.x = Math.min(WORLD.sx - r - 0.6, Math.max(r + 0.6, pos.x));
     pos.z = Math.min(WORLD.sz - r - 0.6, Math.max(r + 0.6, pos.z));
     if (pos.y < 0.4) pos.y = 0.4;
 
-    if (!wasInWater && p.inWater) {
+    // Entering the water: spray and a splash, sized by how hard the body came down. A short
+    // cooldown keeps a swimmer bobbing at the surface from splashing on every hop.
+    if (!wasInWater && p.inWater && p.splashCooldown <= 0) {
       p.splash = true;
-      if (fallSpeed < -10) p.impact = Math.min(32, -fallSpeed * 1.5);
+      p.splashPower = Math.max(0.3, Math.min(1, -fallSpeed / 16));
+      p.splashCooldown = 0.6;
     }
 
     const pace = Math.hypot(vel.x, vel.z);
@@ -131,6 +145,17 @@ export function createPlayer(THREE) {
       p.bob += dt * (6 + pace * 0.55);
     } else {
       p.bob *= Math.pow(0.02, dt);
+    }
+
+    // A swimmer's wake: a small stroke of spray every so often while moving through open water.
+    if (p.inWater && pace > 1.0) {
+      p.stroke += dt * (0.7 + pace * 0.4);
+      if (p.stroke >= 1) {
+        p.stroke = 0;
+        p.swim = true;
+      }
+    } else {
+      p.stroke = Math.max(0, p.stroke - dt);
     }
   }
 
@@ -164,6 +189,11 @@ export function createPlayer(THREE) {
     p.headUnder = false;
     p.deep = false;
     p.bob = 0;
+    p.splash = false;
+    p.splashPower = 0;
+    p.splashCooldown = 0;
+    p.swim = false;
+    p.stroke = 0;
   }
 
   function applyCamera(camera) {

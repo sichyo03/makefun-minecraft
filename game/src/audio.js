@@ -133,6 +133,12 @@ export function createAudio() {
       noiseBurst(0.45, 900, 0.3, 'lowpass');
       tone(520, 0.16, 'sine', 0.1, 240);
     },
+    /** A swimmer's stroke: a small, wet push of water, quieter than a full splash. */
+    swim() {
+      if (!ctx) return;
+      noiseBurst(0.2, 1150, 0.09, 'bandpass');
+      tone(360, 0.1, 'sine', 0.035, 210);
+    },
     gem() {
       if (!ctx) return;
       tone(660, 0.16, 'triangle', 0.2, null, 0);
